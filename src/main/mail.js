@@ -5,6 +5,7 @@ import nodemailer from 'nodemailer';
 import { simpleParser } from 'mailparser';
 import libqp from 'libqp';
 import iconv from 'iconv-lite';
+import { viewable } from './preview.js';
 
 const PAGE = 40;
 const SNIPPET_BYTES = 2000;
@@ -372,7 +373,7 @@ export class MailAccount extends EventEmitter {
       pgp: m.pgp ?? null,
       html: m.html || null,
       text: m.text ?? '',
-      attachments: m.attachments.map((a, index) => ({ index, name: a.filename || 'attachment', size: a.size, type: a.contentType, inline: Boolean(a.related), key: a.contentType === 'application/pgp-keys' || (/\.(asc|gpg|pgp|key)$/i.test(a.filename ?? '') && /BEGIN PGP PUBLIC KEY BLOCK/.test(a.content.subarray(0, 200).toString('latin1'))) })).filter((a) => !a.inline && a.type !== 'application/pgp-signature'),
+      attachments: m.attachments.map((a, index) => ({ index, name: a.filename || 'attachment', size: a.size, type: a.contentType, view: viewable(a)?.kind ?? null, inline: Boolean(a.related), key: a.contentType === 'application/pgp-keys' || (/\.(asc|gpg|pgp|key)$/i.test(a.filename ?? '') && /BEGIN PGP PUBLIC KEY BLOCK/.test(a.content.subarray(0, 200).toString('latin1'))) })).filter((a) => !a.inline && a.type !== 'application/pgp-signature'),
     };
   }
 

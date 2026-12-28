@@ -1,0 +1,16 @@
+:root { color-scheme: dark; }
+html, body { margin: 0; height: 100%; background: transparent; font: 15px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: #f4f8ff; }
+#scroll { position: absolute; inset: 0; overflow: auto; outline: 0; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .35) transparent; }
+.pdfViewer { padding: 6px 0 24px; }
+.pdfViewer .page { margin: 0 auto 16px; border: 0; border-radius: 6px; box-shadow: 0 10px 34px rgba(3, 12, 30, .42); overflow: hidden; }
+#content.image { min-width: 100%; min-height: 100%; width: max-content; display: grid; place-items: center; padding: 0; box-sizing: border-box; }
+#content.image img { display: block; border-radius: 6px; box-shadow: 0 10px 34px rgba(3, 12, 30, .42); background: repeating-conic-gradient(#e9eef5 0 25%, #fff 0 50%) 0 0 / 22px 22px; }
+#content.text { padding: 0 0 24px; }
+pre { box-sizing: border-box; max-width: 900px; min-height: 60vh; margin: 0 auto; padding: 28px 32px; border-radius: 14px; background: #fff; color: #16233a; font: 13.5px/1.6 "Cascadia Mono", Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; }
+pre::selection { background: #bcd7ff; }
+.lock { position: absolute; inset: 0; z-index: 2; margin: auto; width: 320px; height: fit-content; display: grid; gap: 12px; text-align: center; }
+.lock b { font-size: 19px; }
+.lock p { margin: 0; color: rgba(226, 236, 252, .8); }
+.lock input { height: 42px; padding: 0 15px; border: 1px solid transparent; border-radius: 15px; background: rgba(255, 255, 255, .16); color: inherit; font: inherit; outline: 0; }
+.lock input:focus { border-color: #ffd27a; }
+.lock button { height: 42px; border: 0; border-radius: 21px; background: #f4f8ff; color: #10213c; font: inherit; font-weight: 650; }

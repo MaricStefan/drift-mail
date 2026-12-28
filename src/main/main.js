@@ -7,11 +7,18 @@ import { discover } from './discover.js';
 import { MailAccount, friendly } from './mail.js';
 import { buildMessage, parseRecipients } from './outgoing.js';
 import { Keyring } from './pgp.js';
+import { decodeText, viewable } from './preview.js';
 import { PROVIDERS, buildAccount } from './providers.js';
 import { Store } from './store.js';
 import { Updates } from './updates.js';
 
-const RENDERER = fileURLToPath(new URL('../renderer/', import.meta.url));
+const folder = (path) => fileURLToPath(new URL(path, import.meta.url));
+const RENDERER = folder('../renderer/');
+// drift://viewer is a separate origin that shows attachments. It gets files by message and can load nothing but its own code.
+const VIEWER_PAGE = 'drift://viewer/index.html';
+const ROOTS = { app: RENDERER, viewer: folder('../viewer/'), pdfjs: folder('../../node_modules/pdfjs-dist/') };
+const VIEWER_POLICY = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' blob: data:; base-uri 'none'; form-action 'none'; frame-ancestors drift://app";
+const TYPES = { html: 'text/html', css: 'text/css', js: 'text/javascript', mjs: 'text/javascript', wasm: 'application/wasm', svg: 'image/svg+xml' };
 const UNDO_MS = 6000;
 const MAX_ATTACHMENTS = 25 * 1024 * 1024;
 
@@ -226,6 +233,14 @@ const api = {
     return basename(filePath);
   },
 
+  /** Hands an attachment to the preview. It stays in memory and is not written to disk. */
+  async openAttachment(ref, index) {
+    const file = await get(ref.accountId).attachment(ref, index);
+    const found = viewable(file);
+    if (!found) throw new Error('Drift cannot show this kind of file.');
+    return { ...found, name: file.filename, ...(found.kind === 'text' ? decodeText(file.content) : { bytes: new Uint8Array(file.content) }) };
+  },
+
   keys: () => keyring.list(),
 
   async createKey(accountId) {
@@ -326,7 +341,7 @@ function createWindow() {
     return { action: 'deny' };
   });
   webContents.on('will-frame-navigate', (e) => {
-    if (!e.url.startsWith('drift://app/index.html')) e.preventDefault();
+    if (!e.url.startsWith('drift://app/index.html') && !(e.url === VIEWER_PAGE && !e.isMainFrame)) e.preventDefault();
   });
   win.loadURL('drift://app/index.html');
 }
@@ -341,11 +356,16 @@ if (!demo && !app.requestSingleInstanceLock()) {
 
   app.whenReady().then(async () => {
     Menu.setApplicationMenu(null);
-    protocol.handle('drift', (request) => {
+    protocol.handle('drift', async (request) => {
       const { host, pathname } = new URL(request.url);
-      const file = normalize(join(RENDERER, decodeURIComponent(pathname)));
-      if (host !== 'app' || !file.startsWith(normalize(RENDERER).replace(/[\\/]?$/, sep))) return new Response('Not found', { status: 404 });
-      return net.fetch(pathToFileURL(file).href);
+      const library = host === 'viewer' && pathname.startsWith('/pdfjs/');
+      const root = library ? ROOTS.pdfjs : Object.hasOwn(ROOTS, host) && host !== 'pdfjs' ? ROOTS[host] : null;
+      const file = root && normalize(join(root, decodeURIComponent(library ? pathname.slice(6) : pathname)));
+      if (!root || !file.startsWith(normalize(root).replace(/[\\/]?$/, sep))) return new Response('Not found', { status: 404 });
+      const found = await net.fetch(pathToFileURL(file).href);
+      if (host === 'app') return found;
+      const type = TYPES[file.split('.').pop()] ?? 'application/octet-stream';
+      return new Response(found.body, { status: found.status, headers: { 'content-type': type, 'content-security-policy': VIEWER_POLICY, 'x-content-type-options': 'nosniff' } });
     });
     session.defaultSession.setPermissionRequestHandler((_wc, _permission, done) => done(false));
 

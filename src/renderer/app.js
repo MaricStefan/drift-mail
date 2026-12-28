@@ -4,6 +4,7 @@ import { frameFor, hasRemote } from './message.js';
 import { glass } from './glass.js';
 import { animate, growFrom, shrink, springs, stagger } from './motion.js';
 import { closePopover, togglePopover } from './popover.js';
+import { preview } from './preview.js';
 import { openKeys } from './keys.js';
 import { openSheet } from './sheet.js';
 import { Pill } from './pill.js';
@@ -394,7 +395,7 @@ async function open(item, row = rows.get(keyOf(item))) {
     return;
   }
   if (message.attachments.length) {
-    const files = h('div', { class: 'chips' }, message.attachments.flatMap((a) => [a.key && message.pgp?.signature?.state !== 'good' ? h('button', { type: 'button', class: 'chip', onclick: (e) => keepKey(item, a, e.currentTarget) }, icon('key-round'), `Save key from ${a.name}`) : null, h('button', { type: 'button', class: 'chip', title: `Save ${a.name}`, onclick: () => save(item, a) }, icon('download'), a.name, h('small', {}, size(a.size)))]));
+    const files = h('div', { class: 'chips' }, message.attachments.flatMap((a) => [a.key && message.pgp?.signature?.state !== 'good' ? h('button', { type: 'button', class: 'chip', onclick: (e) => keepKey(item, a, e.currentTarget) }, icon('key-round'), `Save key from ${a.name}`) : null, fileChip(item, a, message.attachments)]));
     paper.before(files);
     stagger(files.children);
   }
@@ -450,10 +451,22 @@ function warn(url, names) {
   pill.show({ icon: 'triangle-alert', title: `Opens ${names.real}`, sub: `Not ${names.shown}, as written`, tone: 'bad', ms: 9000, replace: true, action: { label: 'Open anyway', run: () => window.open(url) } });
 }
 
+/** Files Drift can show open on click, with a separate save button. Others are saved on click. */
+function fileChip(item, a, all) {
+  const label = [a.name, h('small', {}, size(a.size))];
+  if (!a.view) return h('button', { type: 'button', class: 'chip', title: `Save ${a.name}`, onclick: () => save(item, a) }, icon('download'), ...label);
+  const files = all.filter((f) => f.view);
+  const look = (e) => preview({ files, at: files.indexOf(a), source: e.currentTarget.parentElement, load: (f) => mail.openAttachment(refOf(item), f.index), save: (f) => save(item, f) });
+  return h('span', { class: 'chip duo' },
+    h('button', { type: 'button', class: 'look', title: `Open ${a.name}`, onclick: look }, icon(a.view === 'image' ? 'image' : 'file-text'), ...label),
+    h('button', { type: 'button', title: `Save ${a.name}`, 'aria-label': `Save ${a.name}`, onclick: () => save(item, a) }, icon('download')));
+}
+
 async function save(item, a) {
   try {
     const name = await mail.saveAttachment(refOf(item), a.index);
     if (name) pill.show({ icon: 'check', title: 'Saved', sub: name });
+    return name;
   } catch (err) {
     fail('Attachment not saved', err);
   }

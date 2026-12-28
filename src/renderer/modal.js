@@ -3,8 +3,10 @@ import { glass } from './glass.js';
 import { animate, growFrom, shrink, stagger } from './motion.js';
 
 /** A centred glass sheet over a dimmed wallpaper. swap() morphs it to new content. */
-export function modal({ label, source, closable = true }) {
+export function modal({ label, source, closable = true, pane = false }) {
   const el = h('section', { class: 'island sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': label });
+  // Chromium blurs the contents of a glass element that holds an isolated frame, so there the glass gets its own layer.
+  const back = pane ? h('div', { class: 'pane', 'aria-hidden': 'true' }) : null;
   const veil = h('div', { class: 'veil' });
   const close = () => {
     veil.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 170 }).finished.then(() => veil.remove());
@@ -18,7 +20,7 @@ export function modal({ label, source, closable = true }) {
   };
   const swap = (...content) => {
     const before = el.offsetHeight;
-    el.replaceChildren(...content);
+    el.replaceChildren(...(back ? [back] : []), ...content);
     if (!before) return;
     animate(el, [{ height: `${before}px` }, { height: `${el.offsetHeight}px` }], 'bouncy');
     stagger(el.querySelectorAll('[data-in]'));
@@ -28,7 +30,7 @@ export function modal({ label, source, closable = true }) {
     addEventListener('keydown', keys, true);
     document.body.append(veil, el);
     veil.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 250 });
-    glass(el, { blur: 16, rim: 26, bend: 70 });
+    glass(back ?? el, { blur: 16, rim: 26, bend: 70 });
     growFrom(el, source, 'gentle');
     el.querySelector('button, input')?.focus({ preventScroll: true });
   };

@@ -275,3 +275,25 @@ option { background: #16294a; color: var(--text); }
 
 .version { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 0 0 4px; font-size: 12.5px; color: var(--soft); }
 .version .quiet { height: auto; min-height: 30px; padding: 5px 13px; white-space: normal; color: var(--text); }
+
+/* Attachments and their preview */
+.chip.duo { padding: 0; gap: 0; }
+.chip.duo .look { display: inline-flex; align-items: center; gap: 7px; width: auto; height: auto; min-height: 32px; margin: 0; padding: 4px 8px 4px 12px; border-radius: 16px 6px 6px 16px; text-align: left; }
+.chip.duo > button:last-child { width: 32px; height: 32px; margin: 0; border-radius: 6px 16px 16px 6px; }
+.sheet.preview { width: min(1120px, calc(100vw - 72px)); height: calc(100vh - 88px); max-height: none; top: 16px; padding: 14px; gap: 12px; grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; }
+.preview header { gap: 4px; padding-left: 6px; }
+.preview .glyph { display: grid; place-items: center; margin-right: 8px; }
+.preview-name { flex: 1; min-width: 0; display: grid; }
+.preview-name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.preview-name small { color: var(--soft); font-variant-numeric: tabular-nums; min-height: 1.3em; }
+.flip .icon { rotate: 180deg; }
+.preview-stage { position: relative; min-height: 0; border-radius: 20px; background: rgba(6, 18, 42, .3); overflow: hidden; }
+.preview-stage iframe { width: 100%; height: 100%; border: 0; display: block; color-scheme: dark; transition: opacity .25s; }
+.preview-stage.waiting iframe { opacity: 0; }
+.preview-stage.waiting { animation: breathe .7s ease-in-out infinite alternate; }
+.preview-problem { height: 100%; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 30px; text-align: center; }
+.preview-ask { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 16px; border-radius: 20px; background: var(--fill); }
+.preview-ask[hidden] { display: none; }
+.preview-ask span { flex: 1; min-width: 0; display: grid; }
+.preview-ask small { color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sheet > .pane { position: absolute; inset: 0; z-index: -1; border-radius: inherit; }

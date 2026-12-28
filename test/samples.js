@@ -1,3 +1,4 @@
+import { makePng, sitePlan } from './files.js';
 import { startServer } from './server.js';
 
 const ago = (hours) => new Date(Date.now() - hours * 3600e3);
@@ -8,7 +9,7 @@ export async function demoMail() {
   const work = await startServer({
     user: 'mila@northlight.test', password: 'demo-only', folders: ['Clients', 'Receipts'],
     messages: [
-      { from: p('Jonas Weber', 'jonas@northlight.test'), to: 'mila@northlight.test', cc: 'tara@northlight.test', subject: 'Site plan, second pass', text: 'Hi Mila,\n\nI moved the entrance to the north side so the path no longer crosses the loading bay. The revised plan is attached.\n\nTwo things I would like your eye on:\n\n1. The turning circle by the gate\n2. Whether the bike shelter can lose a bay\n\nMore on the constraints: https://example.test/site/constraints\n\nJonas', attachments: [{ filename: 'site-plan-v2.txt', content: 'plan '.repeat(9000) }], date: ago(0.6) },
+      { from: p('Jonas Weber', 'jonas@northlight.test'), to: 'mila@northlight.test', cc: 'tara@northlight.test', subject: 'Site plan, second pass', text: 'Hi Mila,\n\nI moved the entrance to the north side so the path no longer crosses the loading bay. The revised plan is attached.\n\nTwo things I would like your eye on:\n\n1. The turning circle by the gate\n2. Whether the bike shelter can lose a bay\n\nMore on the constraints: https://example.test/site/constraints\n\nJonas', attachments: [{ filename: 'site-plan.pdf', content: sitePlan() }, { filename: 'view-from-the-gate.png', content: makePng() }, { filename: 'site-plan-v2.txt', content: 'plan '.repeat(9000) }], date: ago(0.6) },
       { from: p('Tara Okafor', 'tara@northlight.test'), to: 'mila@northlight.test', subject: 'Thursday moved to 14:00', text: 'The client asked for an hour later. Same room, and I have updated the invite.', date: ago(3), flags: ['\\Flagged'] },
       { from: p('Ledger', 'billing@ledger.test'), to: 'mila@northlight.test', subject: 'Invoice 2041 was paid', text: 'Invoice 2041 was paid in full. The money should reach your account in two working days.', html: '<p>Invoice 2041 was paid in full.</p><p>See it at <a href="https://login.example.test/x">www.ledger.test/invoices</a></p>', date: ago(22), flags: ['\\Seen'] },
       { from: p('Henrik Dahl', 'henrik@dahlstudio.test'), to: 'mila@northlight.test', subject: 'Re: Photos from the opening', text: 'These are lovely, thank you. Could we use the third one for the website?', date: ago(49), flags: ['\\Seen', '\\Answered'] },
