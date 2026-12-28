@@ -1,7 +1,7 @@
 {
   "name": "drift-mail",
   "productName": "Drift Mail",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "A desktop email client with floating glass islands and spring motion.",
   "private": true,
   "type": "module",
@@ -11,9 +11,11 @@
     "demo": "node scripts/demo.js",
     "test": "node --test test/mail.test.js test/pgp.test.js",
     "test:ui": "node test/ui.js",
-    "installer": "electron-builder --win nsis --x64 --publish never"
+    "installer": "electron-builder --win nsis --x64 --publish never",
+    "test:update": "node test/update.js"
   },
   "dependencies": {
+    "electron-updater": "^6.8.11",
     "iconv-lite": "^0.7.3",
     "imapflow": "^2.15.2",
     "libqp": "^3.0.2",
@@ -56,6 +58,15 @@
       "deleteAppDataOnUninstall": false,
       "artifactName": "Drift-Mail-Setup-${version}.${ext}"
     },
-    "publish": null
+    "publish": {
+      "provider": "github",
+      "owner": "MaricStefan",
+      "repo": "drift-mail"
+    }
+  },
+  "overrides": {
+    "electron-updater": {
+      "semver": "^7.8.6"
+    }
   }
 }

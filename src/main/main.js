@@ -9,6 +9,7 @@ import { buildMessage, parseRecipients } from './outgoing.js';
 import { Keyring } from './pgp.js';
 import { PROVIDERS, buildAccount } from './providers.js';
 import { Store } from './store.js';
+import { Updates } from './updates.js';
 
 const RENDERER = fileURLToPath(new URL('../renderer/', import.meta.url));
 const UNDO_MS = 6000;
@@ -24,6 +25,7 @@ app.setAppUserModelId('app.drift.mail');
 let win = null;
 let store = null;
 let keyring = null;
+let updates = null;
 const accounts = new Map();
 const files = new Map(); // attachment id -> { filename, path | content, size }
 const outbox = new Map(); // send id -> { timer, run }
@@ -115,6 +117,8 @@ const api = {
   boot: () => ({
     accounts: [...accounts.values()].map((b) => publicAccount(b.account)),
     settings: store.settings,
+    version: app.getVersion(),
+    update: store.settings.updates ? updates?.ready ?? null : null,
     providers: Object.fromEntries(Object.entries(PROVIDERS).map(([id, p]) => [id, { name: p.name, domains: p.domains, note: p.note, help: p.help ?? null }])),
   }),
 
@@ -264,7 +268,20 @@ const api = {
     return { own, missing: await keyring.missing(people) };
   },
 
-  setSetting: (key, value) => store.set(key, value),
+  setSetting(key, value) {
+    store.set(key, value);
+    if (key === 'updates') updates.enable(value);
+  },
+
+  checkUpdate: () => updates.check(),
+
+  /** The installer closes the app at once, so waiting mail has to leave first. */
+  async installUpdate() {
+    if (!updates.ready) throw new Error('No update is ready.');
+    const results = await Promise.allSettled([...outbox.values()].map((o) => o.run()));
+    if (results.some((r) => r.status === 'rejected')) throw new Error('A message could not be sent, so Drift did not restart.');
+    updates.install();
+  },
   badge: (count) => { win?.setTitle(count ? `Drift Mail (${count})` : 'Drift Mail'); },
 };
 
@@ -342,6 +359,7 @@ if (!demo && !app.requestSingleInstanceLock()) {
       keyring = new Keyring(() => { throw new Error('The saved keys could not be read, so key changes are off to protect them.'); });
       keyTrouble = true;
     }
+    updates = new Updates({ enabled: store.settings.updates, onready: (version) => emit('update-ready', version) });
     createWindow();
     if (keyTrouble) dialog.showErrorBox('Drift Mail', 'Your saved OpenPGP keys could not be read under this Windows user. They were left untouched.');
     for (const account of store.accounts) {

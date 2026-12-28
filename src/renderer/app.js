@@ -34,6 +34,8 @@ const state = {
   offline: new Map(),
   loading: 0,
   checked: null,
+  version: '',
+  update: null, // version downloaded and waiting for a restart
 };
 const keyOf = (i) => `${i.accountId}\n${i.path}\n${i.uid}`;
 const subjects = new Map(); // real subjects of encrypted messages opened in this session
@@ -51,6 +53,7 @@ function drawRest() {
   mail.badge(count);
   const down = [...state.offline.entries()].find(([id]) => accountOf(id));
   if (down) pill.rest = { icon: 'triangle-alert', title: `${accountOf(down[0]).email} is offline`, sub: down[1], tone: 'bad', run: refresh };
+  else if (state.update) pill.rest = { icon: 'download', title: 'Update ready', sub: `Version ${state.update}`, tone: 'good', action: { label: 'Restart', run: restart } };
   else if (state.loading) pill.rest = { icon: 'refresh-cw', title: 'Checking mail', spin: true };
   else pill.rest = { icon: count ? 'mail' : 'check', title: count ? `${count} unread` : 'All caught up', sub: state.checked ? `Checked ${state.checked}` : '', run: refresh };
   const hello = $('#hello');
@@ -63,6 +66,40 @@ function drawRest() {
 async function countUnread() {
   await Promise.allSettled(state.accounts.map(async (a) => state.unread.set(a.id, await mail.unread(a.id))));
   drawRest();
+}
+
+/* ---------- Updates ---------- */
+
+async function restart() {
+  try {
+    await closeComposer(); // keeps an unfinished message as a draft
+  } catch {
+    return; // the composer explains why it could not save
+  }
+  pill.show({ icon: 'refresh-cw', title: 'Updating', sub: 'Drift will reopen', spin: true, ms: 60000, replace: true });
+  try {
+    await mail.installUpdate();
+  } catch (err) {
+    pill.done();
+    fail('Not updated', err);
+  }
+}
+
+async function checkUpdate(button) {
+  button.disabled = true;
+  button.textContent = 'Checking…';
+  let words;
+  try {
+    const { state: found, version } = await mail.checkUpdate();
+    words = { current: 'You have the latest version', unavailable: 'Updates work in the installed app', ready: `Version ${version} is ready` }[found];
+    if (found === 'ready') {
+      state.update = version;
+      drawRest();
+    }
+  } catch (err) {
+    words = err.message;
+  }
+  button.textContent = words;
 }
 
 /* ---------- Loading ---------- */
@@ -878,6 +915,10 @@ function foldersPanel(el) {
 function settingsPanel(el) {
   const set = (key, value) => {
     state.settings[key] = value;
+    if (key === 'updates' && !value) {
+      state.update = null;
+      drawRest();
+    }
     mail.setSetting(key, value).catch((err) => fail('Setting not saved', err));
   };
   const scenes = [['auto', 'Auto'], ...Object.entries(SCENES).map(([id, s]) => [id, s.label])];
@@ -894,7 +935,9 @@ function settingsPanel(el) {
   el.append(h('h3', { 'data-in': true }, 'Wallpaper'), swatches,
     toggle('notifications', 'Notifications', 'When mail arrives and Drift is in the background'),
     toggle('images', 'Always load remote images', 'Senders can see when you open their mail'),
-    h('button', { type: 'button', class: 'quiet wide', 'data-in': true, onclick: () => { closePopover(); showKeys($('[aria-label="Settings"]')); } }, icon('key-round'), 'Encryption keys'));
+    toggle('updates', 'Update automatically', 'Gets new versions from GitHub in the background'),
+    h('button', { type: 'button', class: 'quiet wide', 'data-in': true, onclick: () => { closePopover(); showKeys($('[aria-label="Settings"]')); } }, icon('key-round'), 'Encryption keys'),
+    h('p', { class: 'version', 'data-in': true }, `Drift ${state.version}`, h('button', { type: 'button', class: 'quiet', onclick: (e) => checkUpdate(e.currentTarget) }, 'Check for updates')));
 }
 
 /* ---------- Accounts ---------- */
@@ -1017,6 +1060,9 @@ mail.on((name, data) => {
   } else if (name === 'changed') {
     clearTimeout(settling);
     settling = setTimeout(() => { if (inInbox(data) && !state.query) refresh(); else countUnread(); }, 700);
+  } else if (name === 'update-ready') {
+    state.update = data;
+    drawRest();
   } else if (name === 'online') {
     if (state.offline.delete(data)) refresh();
   } else if (name === 'offline') {

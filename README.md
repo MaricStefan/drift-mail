@@ -8,6 +8,7 @@ npm run demo      # sample mail on local servers, no account needed
 npm start         # the real app
 npm test          # mail engine tests
 npm run test:ui   # drives the app and saves screenshots to shots/
+npm run test:update # installs and updates a separate test app (Windows)
 npm run installer # builds dist/Drift-Mail-Setup-<version>.exe
 ```
 
@@ -15,7 +16,7 @@ npm run installer # builds dist/Drift-Mail-Setup-<version>.exe
 
 Run `Drift-Mail-Setup-<version>.exe`. It installs for the current user without admin rights, adds Start menu and desktop shortcuts, and opens the app. The installer is not code-signed, so Windows may warn about an unknown publisher on other computers.
 
-Run a newer installer to update. Remove Drift under Windows Settings, Apps. Both keep your accounts and keys in `%APPDATA%/Drift Mail`; delete that folder too if you want them gone, after backing up any OpenPGP keys.
+Drift updates itself from this repository's releases: it downloads new versions in the background and installs them when you click Restart or close the app. Turn this off under Settings, Update automatically. Remove Drift under Windows Settings, Apps. Updating and removing both keep your accounts and keys in `%APPDATA%/Drift Mail`; delete that folder too if you want them gone, after backing up any OpenPGP keys.
 
 ## Signing in
 
@@ -24,7 +25,7 @@ Gmail, iCloud, Yahoo, AOL and Fastmail need an **app password**; the sign-in for
 ## Privacy
 
 - Passwords are encrypted with Windows DPAPI in `%APPDATA%/Drift Mail/drift.json`. Mail is not cached on disk, except the text of an unsent message, kept until it is sent, saved or discarded.
-- No telemetry. The app talks to your mail servers and, for custom domains, asks that domain for its server settings.
+- No telemetry. The app talks to your mail servers, checks GitHub for updates unless you turn that off (without a user ID), and, for custom domains, asks that domain for its server settings.
 - Message bodies run in a sandboxed frame without scripts, forms or web fonts. Remote images are off by default.
 - Links that name one site but open another are held until you confirm.
 
@@ -41,3 +42,15 @@ Drift speaks OpenPGP (PGP/MIME), so it works with Thunderbird, GnuPG and others.
 ## Shortcuts
 
 `J`/`K` move, `C` compose, `R` reply, `A` reply all, `F` forward, `E` archive, `Del` delete, `U` mark unread, `/` search, `X` select, `Ctrl+A` select all loaded, `Shift`/`Ctrl`+click select several, `Esc` clear or close, `Ctrl+Enter` send.
+
+## Releasing an update
+
+Pushing code does not reach users; publishing a release does.
+
+1. Raise the version: `npm version patch --no-git-tag-version`, then commit and push.
+2. Run `npm test`, `npm run test:ui` and `npm run installer`.
+3. On GitHub, create a release with the tag `v<version>`, such as `v0.3.1`, matching `package.json`.
+4. Attach these three files from `dist/`, without renaming them: `Drift-Mail-Setup-<version>.exe`, `Drift-Mail-Setup-<version>.exe.blockmap` and `latest.yml`.
+5. Publish it as the latest release, not as a draft or pre-release.
+
+Updates are not code-signed, so they are only as safe as the GitHub account that publishes them. Keep two-factor authentication on.
