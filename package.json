@@ -1,0 +1,32 @@
+{
+  "name": "drift-mail",
+  "productName": "Drift Mail",
+  "version": "0.1.0",
+  "description": "A desktop email client with floating glass islands and spring motion.",
+  "private": true,
+  "type": "module",
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "electron .",
+    "demo": "node scripts/demo.js",
+    "test": "node --test test/mail.test.js test/pgp.test.js",
+    "test:ui": "node test/ui.js",
+    "package": "electron-packager . \"Drift Mail\" --platform=win32 --arch=x64 --out=dist --overwrite --prune=true --icon=src/renderer/icon.ico --ignore=^/test --ignore=^/scripts --ignore=^/shots"
+  },
+  "dependencies": {
+    "iconv-lite": "^0.7.3",
+    "imapflow": "^2.15.2",
+    "libqp": "^3.0.2",
+    "mailparser": "^3.15.15",
+    "nodemailer": "^11.4.1",
+    "openpgp": "^6.3.3"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "electron": "^45.8.2",
+    "hoodiecrow-imap": "^3.3.1",
+    "lucide-static": "^1.96.0",
+    "playwright-core": "^1.66.1",
+    "smtp-server": "^3.23.4"
+  }
+}

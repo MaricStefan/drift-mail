@@ -1,0 +1,37 @@
+# Drift Mail
+
+A Windows email client with floating glass islands, a dock and spring motion. Works with Gmail, iCloud, Yahoo, AOL, Fastmail and any mailbox that offers IMAP and SMTP.
+
+```
+npm install
+npm run demo      # sample mail on local servers, no account needed
+npm start         # the real app
+npm test          # mail engine tests
+npm run test:ui   # drives the app and saves screenshots to shots/
+npm run package   # builds dist/Drift Mail-win32-x64/Drift Mail.exe
+```
+
+## Signing in
+
+Gmail, iCloud, Yahoo, AOL and Fastmail need an **app password**; the sign-in form links to the right page. Outlook.com and Microsoft 365 only accept OAuth sign-in, which is not built yet.
+
+## Privacy
+
+- Passwords are encrypted with Windows DPAPI in `%APPDATA%/Drift Mail/drift.json`. Mail is not cached on disk, except the text of an unsent message, kept until it is sent, saved or discarded.
+- No telemetry. The app talks to your mail servers and, for custom domains, asks that domain for its server settings.
+- Message bodies run in a sandboxed frame without scripts, forms or web fonts. Remote images are off by default.
+- Links that name one site but open another are held until you confirm.
+
+## Encryption
+
+Drift speaks OpenPGP (PGP/MIME), so it works with Thunderbird, GnuPG and others. Open Settings, then Encryption keys, to create a key, import keys and back yours up.
+
+- Encrypted mail hides the text, attachments and subject. Sender, recipients and time stay visible to mail servers.
+- Private keys are encrypted with Windows DPAPI, like passwords. Mail decrypts without asking for a passphrase, so anyone using your Windows session can read it.
+- Removing an account keeps its key on this computer, so old mail opens again if you add the account back. Delete keys on the keys screen first if you want them gone.
+- A saved key is only as trustworthy as where it came from. Compare the fingerprint with the person over another channel.
+- Search cannot look inside encrypted messages.
+
+## Shortcuts
+
+`J`/`K` move, `C` compose, `R` reply, `A` reply all, `F` forward, `E` archive, `Del` delete, `U` mark unread, `/` search, `Esc` close, `Ctrl+Enter` send.

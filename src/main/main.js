@@ -1,0 +1,370 @@
+import { app, BrowserWindow, Notification, Menu, dialog, ipcMain, net, protocol, session, shell } from 'electron';
+import { randomUUID } from 'node:crypto';
+import { readFile, stat, writeFile } from 'node:fs/promises';
+import { basename, join, normalize, sep } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { discover } from './discover.js';
+import { MailAccount, friendly } from './mail.js';
+import { buildMessage, parseRecipients } from './outgoing.js';
+import { Keyring } from './pgp.js';
+import { PROVIDERS, buildAccount } from './providers.js';
+import { Store } from './store.js';
+
+const RENDERER = fileURLToPath(new URL('../renderer/', import.meta.url));
+const UNDO_MS = 6000;
+const MAX_ATTACHMENTS = 25 * 1024 * 1024;
+
+// The demo and the UI test run against a throwaway profile and a local server.
+const demo = !app.isPackaged && process.env.DRIFT_DEMO ? JSON.parse(process.env.DRIFT_DEMO) : null;
+if (demo) app.setPath('userData', demo.profile);
+
+protocol.registerSchemesAsPrivileged([{ scheme: 'drift', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
+app.setAppUserModelId('app.drift.mail');
+
+let win = null;
+let store = null;
+let keyring = null;
+const accounts = new Map();
+const files = new Map(); // attachment id -> { filename, path | content, size }
+const outbox = new Map(); // send id -> { timer, run }
+
+const emit = (name, data) => { if (win && !win.isDestroyed()) win.webContents.send('event', name, data); };
+const publicAccount = ({ id, email, name, provider }) => ({ id, email, name, provider });
+
+function get(id) {
+  const found = accounts.get(id);
+  if (!found) throw new Error('That account is no longer set up.');
+  return found;
+}
+
+function start(account, password) {
+  const box = new MailAccount(account, password, keyring);
+  accounts.set(account.id, box);
+  box.on('mail', (items) => {
+    emit('mail', items);
+    const unseen = items.filter((i) => !i.seen);
+    if (!unseen.length || !store.settings.notifications || win?.isFocused()) return;
+    const [first] = unseen;
+    const note = new Notification({
+      title: unseen.length > 1 ? `${unseen.length} new messages` : first.from.name || first.from.address,
+      body: unseen.length > 1 ? account.email : first.encrypted ? 'Encrypted message' : first.subject || 'No subject',
+    });
+    note.on('click', () => {
+      win?.show();
+      win?.focus();
+      emit('open', first);
+    });
+    note.show();
+  });
+  box.on('changed', () => emit('changed', account.id));
+  box.on('online', () => emit('online', account.id));
+  box.on('offline', (message) => emit('offline', { id: account.id, message }));
+  box.watch();
+}
+
+async function register(paths) {
+  const added = [];
+  for (const path of paths) {
+    const info = await stat(path);
+    if (!info.isFile()) continue;
+    if (info.size > MAX_ATTACHMENTS) throw new Error(`${basename(path)} is larger than 25 MB, which most mail servers refuse.`);
+    const id = randomUUID();
+    files.set(id, { filename: basename(path), path, size: info.size });
+    added.push({ id, name: basename(path), size: info.size });
+  }
+  return added;
+}
+
+async function compose(draft, options = {}) {
+  const box = get(draft.accountId);
+  const picked = (draft.files ?? []).map((id) => files.get(id)).filter(Boolean);
+  if (picked.reduce((sum, f) => sum + f.size, 0) > MAX_ATTACHMENTS) throw new Error('The attachments add up to more than 25 MB, which most mail servers refuse.');
+  const attachments = [];
+  for (const f of picked) {
+    attachments.push({ filename: f.filename, content: f.content ?? (await readFile(f.path)), contentType: f.contentType });
+  }
+  const original = draft.original ? await get(draft.original.accountId).read(draft.original) : null;
+  const secret = original?.pgp?.encrypted && draft.includeQuote !== false;
+  if (!draft.encrypt && (secret || picked.some((f) => f.secret))) {
+    throw new Error('This would send decrypted text or files without encryption. Turn on encryption, or remove the quoted message and those attachments.');
+  }
+  const pgp = draft.encrypt || (draft.sign && !options.lenient) ? { keyring, encrypt: Boolean(draft.encrypt), sign: Boolean(draft.sign) } : null;
+  // A reopened draft keeps the thread it was written in.
+  const previous = !original && draft.draftRef ? await get(draft.draftRef.accountId).read(draft.draftRef) : null;
+  return { box, message: await buildMessage(box.account, draft, { pgp, original, mode: draft.mode, includeQuote: draft.includeQuote !== false, previous, attachments, ...options }) };
+}
+
+const addresses = () => [...accounts.values()].map((b) => b.account.email);
+const forgetOpened = () => { for (const box of accounts.values()) box.forget(); };
+const keyName = (id) => {
+  const { own, contacts } = keyring.list();
+  return ([...own, ...contacts].find((k) => k.id === id)?.addresses[0] ?? 'key').replace(/[^\w@.-]/g, '_');
+};
+const imported = (result) => {
+  forgetOpened();
+  return result;
+};
+async function saveText(name, text) {
+  const { canceled, filePath } = await dialog.showSaveDialog(win, { defaultPath: join(app.getPath('documents'), name) });
+  if (canceled) return null;
+  await writeFile(filePath, text);
+  return basename(filePath);
+}
+
+const api = {
+  boot: () => ({
+    accounts: [...accounts.values()].map((b) => publicAccount(b.account)),
+    settings: store.settings,
+    providers: Object.fromEntries(Object.entries(PROVIDERS).map(([id, p]) => [id, { name: p.name, domains: p.domains, note: p.note, help: p.help ?? null }])),
+  }),
+
+  discover: (email) => discover(email),
+
+  async addAccount(input) {
+    const account = { id: randomUUID(), ...buildAccount(input) };
+    // Google shows app passwords in groups of four; the spaces are not part of them.
+    const password = account.provider === 'custom' ? String(input.password ?? '') : String(input.password ?? '').replace(/\s+/g, '');
+    if (!password) throw new Error('Enter the password.');
+    if ([...accounts.values()].some((b) => b.account.email.toLowerCase() === account.email.toLowerCase())) throw new Error('This account is already added.');
+    const probe = new MailAccount(account, password);
+    try {
+      await probe.verify();
+    } catch (err) {
+      throw friendly(err, account);
+    } finally {
+      probe.close();
+    }
+    store.addAccount(account, password);
+    start(account, password);
+    return publicAccount(account);
+  },
+
+  removeAccount(id) {
+    get(id).close();
+    accounts.delete(id);
+    store.removeAccount(id);
+  },
+
+  folders: (id) => get(id).folders(true),
+  unread: (id) => get(id).unread(),
+  list: (id, options) => get(id).list(options),
+  read: (ref) => get(ref.accountId).read(ref),
+  setFlag: (ref, flag, on) => get(ref.accountId).setFlag(ref, flag, on),
+  move: (ref, target) => get(ref.accountId).move(ref, target),
+  destroy: (ref) => get(ref.accountId).destroy(ref),
+
+  /** Queues a message. It leaves after the undo window, or when the app closes. */
+  async send(draft) {
+    const { box, message } = await compose(draft);
+    const id = randomUUID();
+    const run = async () => {
+      clearTimeout(outbox.get(id)?.timer);
+      outbox.get(id).timer = null;
+      try {
+        await box.deliver(message);
+        emit('sent', { id });
+        if (draft.original && draft.mode !== 'forward') await get(draft.original.accountId).setFlag(draft.original, 'answered', true).catch(() => {});
+        if (draft.draftRef) await get(draft.draftRef.accountId).destroy(draft.draftRef).catch(() => {});
+      } catch (err) {
+        emit('send-failed', { id, message: friendly(err, box.account).message });
+        throw err;
+      } finally {
+        outbox.delete(id);
+      }
+    };
+    const entry = { timer: null, run: () => (entry.promise ??= run()) };
+    entry.timer = setTimeout(() => entry.run().catch(() => {}), UNDO_MS);
+    outbox.set(id, entry);
+    return { id, undoMs: UNDO_MS };
+  },
+
+  cancelSend(id) {
+    const entry = outbox.get(id);
+    if (!entry?.timer) return false;
+    clearTimeout(entry.timer);
+    outbox.delete(id);
+    return true;
+  },
+
+  async saveDraft(draft) {
+    const { box, message } = await compose(draft, { lenient: true });
+    const ref = await box.append('drafts', message.copy, ['\\Draft', '\\Seen']);
+    if (draft.draftRef) await get(draft.draftRef.accountId).destroy(draft.draftRef).catch(() => {});
+    return ref;
+  },
+
+  async pickFiles() {
+    const { filePaths } = await dialog.showOpenDialog(win, { properties: ['openFile', 'multiSelections'] });
+    return register(filePaths);
+  },
+
+  addFiles: (paths) => register(paths.map(String)),
+
+  /** Makes the attachments of an existing message available to a new one. */
+  async forwardFiles(ref) {
+    const box = get(ref.accountId);
+    const { attachments, pgp } = await box.read(ref);
+    return Promise.all(attachments.map(async (a) => {
+      const id = randomUUID();
+      const file = await box.attachment(ref, a.index);
+      files.set(id, { ...file, size: a.size, secret: Boolean(pgp?.encrypted) });
+      return { id, name: a.name, size: a.size };
+    }));
+  },
+
+  async saveAttachment(ref, index) {
+    const file = await get(ref.accountId).attachment(ref, index);
+    const safe = basename(file.filename.replaceAll('\\', '/')).replace(/[<>:"|?*\x00-\x1f]/g, '_') || 'attachment';
+    const { canceled, filePath } = await dialog.showSaveDialog(win, { defaultPath: join(app.getPath('downloads'), safe) });
+    if (canceled) return null;
+    await writeFile(filePath, file.content);
+    return basename(filePath);
+  },
+
+  keys: () => keyring.list(),
+
+  async createKey(accountId) {
+    const { name, email } = get(accountId).account;
+    const made = await keyring.create({ name, email });
+    forgetOpened();
+    return made;
+  },
+
+  /** Returns null if cancelled, { locked: true } if a passphrase is needed, or the saved key. */
+  async importKey() {
+    const { filePaths } = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'OpenPGP keys', extensions: ['asc', 'gpg', 'pgp', 'key', 'txt'] }, { name: 'All files', extensions: ['*'] }] });
+    if (!filePaths.length) return null;
+    if ((await stat(filePaths[0])).size > 1024 * 1024) throw new Error('That file is too large to be a key.');
+    return imported(await keyring.import(await readFile(filePaths[0]), addresses()));
+  },
+  unlockKey: async (passphrase) => imported(await keyring.unlock(String(passphrase))),
+
+  async importAttachedKey(ref, index) {
+    const { content } = await get(ref.accountId).attachment(ref, index);
+    if (/BEGIN PGP PRIVATE KEY/.test(content.toString('latin1'))) throw new Error('This attachment is a private key. Save it and import it in Settings if it is yours.');
+    return imported(await keyring.import(content, addresses()));
+  },
+
+  removeKey(id) {
+    keyring.remove(id);
+    forgetOpened();
+  },
+
+  exportKey: (id) => saveText(`${keyName(id)}-public.asc`, keyring.publicKey(id)),
+  backupKey: async (id, passphrase) => saveText(`${keyName(id)}-PRIVATE.asc`, await keyring.backup(id, passphrase)),
+
+  /** Tells the composer whether encryption would work right now. */
+  async keyStatus(accountId, fields) {
+    const own = Boolean(keyring.publicKeyFor(get(accountId).account.email));
+    let people = [];
+    try {
+      people = fields.flatMap((f) => parseRecipients(f, 'the recipients')).map((a) => a.address);
+    } catch { /* still typing */ }
+    return { own, missing: await keyring.missing(people) };
+  },
+
+  setSetting: (key, value) => store.set(key, value),
+  badge: (count) => { win?.setTitle(count ? `Drift Mail (${count})` : 'Drift Mail'); },
+};
+
+ipcMain.handle('mail', async (event, method, args) => {
+  try {
+    // Only the app's own top frame may call in; message bodies live in subframes.
+    if (event.senderFrame !== win?.webContents.mainFrame || !event.senderFrame.url.startsWith('drift://app/')) throw new Error('Blocked.');
+    if (!Object.hasOwn(api, method)) throw new Error('Unknown request.');
+    return { value: await api[method](...args) };
+  } catch (err) {
+    const known = err.code || err.authenticationFailed || err.responseText;
+    const account = accounts.get(args?.[0]?.accountId ?? args?.[0])?.account;
+    return { error: (known ? friendly(err, account ?? { provider: 'custom' }) : err).message };
+  }
+});
+
+function openOutside(url) {
+  if (/^https?:\/\//i.test(url)) shell.openExternal(url);
+  else if (/^mailto:/i.test(url)) emit('mailto', url);
+}
+
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1280,
+    height: 820,
+    minWidth: 940,
+    minHeight: 600,
+    show: false,
+    title: 'Drift Mail',
+    backgroundColor: '#0b1a30',
+    icon: join(RENDERER, 'icon.ico'),
+    titleBarStyle: 'hidden',
+    titleBarOverlay: { color: '#00000000', symbolColor: '#ffffff', height: 40 },
+    webPreferences: { preload: fileURLToPath(new URL('./preload.cjs', import.meta.url)), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: true },
+  });
+  win.once('ready-to-show', () => win.show());
+  win.on('page-title-updated', (e) => e.preventDefault());
+  win.on('closed', () => { win = null; });
+  const { webContents } = win;
+  webContents.setWindowOpenHandler(({ url }) => {
+    openOutside(url);
+    return { action: 'deny' };
+  });
+  webContents.on('will-frame-navigate', (e) => {
+    if (!e.url.startsWith('drift://app/index.html')) e.preventDefault();
+  });
+  win.loadURL('drift://app/index.html');
+}
+
+if (!demo && !app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (win?.isMinimized()) win.restore();
+    win?.focus();
+  });
+
+  app.whenReady().then(async () => {
+    Menu.setApplicationMenu(null);
+    protocol.handle('drift', (request) => {
+      const { host, pathname } = new URL(request.url);
+      const file = normalize(join(RENDERER, decodeURIComponent(pathname)));
+      if (host !== 'app' || !file.startsWith(normalize(RENDERER).replace(/[\\/]?$/, sep))) return new Response('Not found', { status: 404 });
+      return net.fetch(pathToFileURL(file).href);
+    });
+    session.defaultSession.setPermissionRequestHandler((_wc, _permission, done) => done(false));
+
+    store = new Store(app.getPath('userData'));
+    keyring = new Keyring((keys) => store.saveKeys(keys));
+    let keyTrouble = false;
+    try {
+      await keyring.load(store.keys);
+    } catch {
+      // Never run with an empty keyring here: saving it would erase the keys on disk.
+      keyring = new Keyring(() => { throw new Error('The saved keys could not be read, so key changes are off to protect them.'); });
+      keyTrouble = true;
+    }
+    createWindow();
+    if (keyTrouble) dialog.showErrorBox('Drift Mail', 'Your saved OpenPGP keys could not be read under this Windows user. They were left untouched.');
+    for (const account of store.accounts) {
+      try {
+        start(account, store.password(account.id));
+      } catch {
+        // The saved password cannot be read under this Windows user any more.
+        dialog.showErrorBox('Drift Mail', `The saved password for ${account.email} could not be read. Remove the account's entry and add it again.`);
+      }
+    }
+    for (const { password, ...account } of demo?.accounts ?? []) start(account, password);
+  });
+
+  let flushed = false;
+  app.on('before-quit', (e) => {
+    if (flushed || !outbox.size) return;
+    // Messages still in their undo window go out before the app closes.
+    e.preventDefault();
+    Promise.allSettled([...outbox.values()].map((o) => o.run())).then((results) => {
+      const failed = results.filter((r) => r.status === 'rejected');
+      if (failed.length) dialog.showErrorBox('Message not sent', friendly(failed[0].reason, { provider: 'custom' }).message);
+      flushed = true;
+      app.quit();
+    });
+  });
+  app.on('window-all-closed', () => app.quit());
+}

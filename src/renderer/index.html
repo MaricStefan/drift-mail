@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- Remote images are allowed here because message frames inherit this policy; each frame narrows it again. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https: http:; frame-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Drift Mail</title>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<canvas id="scene" aria-hidden="true"></canvas>
+<div id="drag"></div>
+<header id="hello" aria-live="polite"><h1></h1><p></p></header>
+<main id="stage"></main>
+<nav id="dock" aria-label="Dock"></nav>
+</body>
+</html>
