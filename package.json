@@ -1,7 +1,7 @@
 {
   "name": "drift-mail",
   "productName": "Drift Mail",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A desktop email client with floating glass islands and spring motion.",
   "private": true,
   "type": "module",
@@ -11,7 +11,7 @@
     "demo": "node scripts/demo.js",
     "test": "node --test test/mail.test.js test/pgp.test.js",
     "test:ui": "node test/ui.js",
-    "package": "electron-packager . \"Drift Mail\" --platform=win32 --arch=x64 --out=dist --overwrite --prune=true --icon=src/renderer/icon.ico --ignore=^/test --ignore=^/scripts --ignore=^/shots"
+    "installer": "electron-builder --win nsis --x64 --publish never"
   },
   "dependencies": {
     "iconv-lite": "^0.7.3",
@@ -22,11 +22,40 @@
     "openpgp": "^6.3.3"
   },
   "devDependencies": {
-    "@electron/packager": "^20.3.1",
     "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
     "hoodiecrow-imap": "^3.3.1",
     "lucide-static": "^1.96.0",
     "playwright-core": "^1.66.1",
     "smtp-server": "^3.23.4"
+  },
+  "author": "MaricStefan",
+  "build": {
+    "appId": "app.drift.mail",
+    "productName": "Drift Mail",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "electronLanguages": [
+      "en-US"
+    ],
+    "win": {
+      "icon": "src/renderer/icon.ico",
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Drift Mail",
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "Drift-Mail-Setup-${version}.${ext}"
+    },
+    "publish": null
   }
 }

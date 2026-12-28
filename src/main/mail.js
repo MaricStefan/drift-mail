@@ -34,6 +34,25 @@ function describeParts(structure) {
 
 const ENTITIES = { nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", zwnj: '', zwj: '', shy: '', mdash: '—', ndash: '–', hellip: '…', rsquo: '’', lsquo: '‘', ldquo: '“', rdquo: '”' };
 
+/** Packs UIDs into IMAP ranges, split so that no single command grows too long. */
+export function uidSets(uids, limit = 900) {
+  const sorted = [...new Set(uids.map(Number))].sort((a, b) => a - b);
+  if (!sorted.length || sorted.some((u) => !Number.isInteger(u) || u < 1)) throw new Error('No messages were given.');
+  const ranges = [];
+  for (const uid of sorted) {
+    const last = ranges.at(-1);
+    if (last && last[1] === uid - 1) last[1] = uid;
+    else ranges.push([uid, uid]);
+  }
+  const sets = [''];
+  for (const [a, b] of ranges) {
+    const text = a === b ? String(a) : `${a}:${b}`;
+    if (sets.at(-1).length + text.length + 1 > limit) sets.push('');
+    sets[sets.length - 1] += (sets.at(-1) ? ',' : '') + text;
+  }
+  return sets;
+}
+
 export function snippetOf(buffer, node) {
   if (!buffer?.length) return '';
   let bytes = buffer;
@@ -213,14 +232,33 @@ export class MailAccount extends EventEmitter {
     return this.#inBox('INBOX', async (client) => ((await client.search({ seen: false }, { uid: true })) || []).length);
   }
 
+  /** Finds the folder behind a view, plus any filter the view needs. */
+  async #place(role, path) {
+    const box = path ?? (await this.pathFor(role));
+    return !box && role === 'starred' ? { box: 'INBOX', filter: { flagged: true } } : { box, filter: {} };
+  }
+
+  #match(client, filter, text) {
+    if (!text) return;
+    if (client.capabilities.has('X-GM-EXT-1')) filter.gmraw = text;
+    else filter.or = [{ subject: text }, { from: text }, { to: text }, { body: text }];
+  }
+
+  /** Every message in a view, not only the loaded ones. */
+  async all({ role = 'inbox', path, query = '', unseen = false }) {
+    const { box, filter } = await this.#place(role, path);
+    if (!box) return { path: null, uids: [] };
+    return this.#inBox(box, async (client) => {
+      this.#match(client, filter, query.trim());
+      if (unseen) filter.seen = false;
+      if (!Object.keys(filter).length) filter.all = true;
+      return { path: box, uids: (await client.search(filter, { uid: true })) || [] };
+    });
+  }
+
   /** Lists one page, newest first. Pass the returned cursor back for the next page. */
   async list({ role = 'inbox', path, query = '', cursor = null }) {
-    let box = path ?? (await this.pathFor(role));
-    const filter = {};
-    if (!box && role === 'starred') {
-      box = 'INBOX';
-      filter.flagged = true;
-    }
+    const { box, filter } = await this.#place(role, path);
     if (!box) return { items: [], cursor: null };
 
     return this.#inBox(box, async (client) => {
@@ -233,10 +271,7 @@ export class MailAccount extends EventEmitter {
       const text = query.trim();
       const byUid = Boolean(text) || filter.flagged;
       if (byUid) {
-        if (text) {
-          if (client.capabilities.has('X-GM-EXT-1')) filter.gmraw = text;
-          else filter.or = [{ subject: text }, { from: text }, { to: text }, { body: text }];
-        }
+        this.#match(client, filter, text);
         const uids = ((await client.search(filter, { uid: true })) || []).sort((a, b) => b - a).filter((uid) => cursor === null || uid < cursor);
         if (!uids.length) return { items: [], cursor: null };
         const page = uids.slice(0, PAGE);
@@ -347,30 +382,47 @@ export class MailAccount extends EventEmitter {
     return { filename: found.filename || 'attachment', content: found.content, contentType: found.contentType };
   }
 
-  async setFlag({ path, uid }, flag, on) {
+  // These take { path, uid } for one message or { path, uids } for many.
+
+  async setFlag({ path, uid, uids = [uid] }, flag, on) {
     const name = FLAG_NAME[flag];
     if (!name) throw new Error('Unknown flag.');
-    const done = await this.#inBox(path, (client) => client[on ? 'messageFlagsAdd' : 'messageFlagsRemove'](String(uid), [name], { uid: true }));
-    if (!done) throw new Error('The server did not save that change.');
+    const sets = uidSets(uids);
+    await this.#inBox(path, async (client) => {
+      for (const set of sets) {
+        if (!(await client[on ? 'messageFlagsAdd' : 'messageFlagsRemove'](set, [name], { uid: true }))) throw new Error('The server did not save that change.');
+      }
+    });
   }
 
-  /** Moves a message and returns where it landed, so the move can be undone. */
-  async move({ path, uid }, { role, to }) {
+  /** Moves messages and returns where they landed, so the move can be undone. */
+  async move({ path, uid, uids = [uid] }, { role, to }) {
     const target = to ?? (await this.pathFor(role, { create: true }));
     if (target === path) throw new Error('The message is already in that folder.');
-    const moving = this.#inBox(path, (client) => client.messageMove(String(uid), target, { uid: true }), { retry: false }).then((result) => {
-      if (!result) throw new Error('The server did not move the message.');
-      const landed = result.uidMap?.get(Number(uid)) ?? null;
-      if (target === 'INBOX' && landed) this.#returned.add(landed);
-      return { path: target, uid: landed };
-    });
+    const sets = uidSets(uids);
+    const moving = this.#inBox(path, async (client) => {
+      const landed = [];
+      for (const set of sets) {
+        const result = await client.messageMove(set, target, { uid: true });
+        if (!result) throw new Error('The server did not move the message.');
+        for (const now of result.uidMap?.values() ?? []) {
+          landed.push(now);
+          if (target === 'INBOX') this.#returned.add(now);
+        }
+      }
+      return { path: target, uid: landed[0] ?? null, uids: landed };
+    }, { retry: false });
     if (target === 'INBOX') this.#returning = moving.catch(() => {});
     return moving;
   }
 
-  async destroy({ path, uid }) {
-    const done = await this.#inBox(path, (client) => client.messageDelete(String(uid), { uid: true }), { retry: false });
-    if (!done) throw new Error('The server did not delete the message.');
+  async destroy({ path, uid, uids = [uid] }) {
+    const sets = uidSets(uids);
+    await this.#inBox(path, async (client) => {
+      for (const set of sets) {
+        if (!(await client.messageDelete(set, { uid: true }))) throw new Error('The server did not delete the message.');
+      }
+    }, { retry: false });
   }
 
   async append(role, raw, flags) {

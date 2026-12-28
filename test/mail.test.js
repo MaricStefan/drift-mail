@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { MailAccount, friendly } from '../src/main/mail.js';
+import { MailAccount, friendly, uidSets } from '../src/main/mail.js';
 import { buildMessage, parseRecipients } from '../src/main/outgoing.js';
 import { buildAccount } from '../src/main/providers.js';
 import { parseAutoconfig } from '../src/main/discover.js';
@@ -138,4 +138,33 @@ test('reads a published server configuration and ignores unencrypted entries', (
   assert.deepEqual(found.imap, { host: 'in.a.co', port: 993, security: 'tls', user: 'me@a.co' });
   assert.equal(found.smtp.host, 'out.a.co');
   assert.equal(parseAutoconfig(smtp, 'me@a.co'), null);
+});
+
+test('packs message numbers into short ranges', () => {
+  assert.deepEqual(uidSets([5, 1, 2, 3, 9, 3]), ['1:3,5,9']);
+  const odd = Array.from({ length: 2000 }, (_, i) => i * 2 + 1);
+  const sets = uidSets(odd);
+  assert.ok(sets.length > 1 && sets.every((s) => s.length <= 900));
+  assert.deepEqual(sets.flatMap((s) => s.split(',').map(Number)), odd);
+  assert.throws(() => uidSets([]));
+  assert.throws(() => uidSets([1, undefined]));
+});
+
+test('handles many messages at once, across several commands', async (t) => {
+  const { box } = await setup(t, bulk(700));
+  const { path, uids } = await box.all({});
+  assert.equal(uids.length, 700);
+  assert.equal((await box.all({ unseen: true })).uids.length, 350);
+  const odd = uids.filter((_, i) => i % 2 === 0);
+  assert.ok(uidSets(odd).length > 1);
+  await box.setFlag({ path, uids: odd }, 'seen', true);
+  assert.equal(await box.unread(), 0);
+  const landed = await box.move({ path, uids: odd }, { role: 'archive' });
+  assert.equal(landed.uids.length, 350);
+  assert.equal((await box.all({})).uids.length, 350);
+  await box.move(landed, { to: 'INBOX' });
+  assert.equal((await box.all({})).uids.length, 700);
+  assert.equal((await box.all({ query: 'Message 70' })).uids.length, 2);
+  await box.destroy({ path, uids: (await box.all({})).uids });
+  assert.equal((await box.all({})).uids.length, 0);
 });

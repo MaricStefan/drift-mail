@@ -27,7 +27,9 @@ export function togglePopover(button, label, fill) {
   const b = button.getBoundingClientRect();
   const left = Math.max(16, Math.min(b.left + b.width / 2 - el.offsetWidth / 2, innerWidth - el.offsetWidth - 16));
   el.style.left = `${left}px`;
-  el.style.bottom = `${innerHeight - b.top + 14}px`;
+  // Dock buttons open upwards, buttons in the upper half open downwards.
+  if (b.top < innerHeight / 2) el.style.top = `${b.bottom + 10}px`;
+  else el.style.bottom = `${innerHeight - b.top + 14}px`;
   glass(el, { blur: 14, rim: 22, bend: 60 });
   growFrom(el, button);
   button.setAttribute('aria-expanded', 'true');

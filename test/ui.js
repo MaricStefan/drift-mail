@@ -137,6 +137,67 @@ try {
   await pause(page);
   await shot('09b-link-warning');
 
+  // Bulk actions
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  const row = (text) => page.locator('.row:not(.leaving)').filter({ hasText: text });
+  await row('Nightly build 412').locator('.pick').click();
+  await row('Nightly build 408').locator('.open').click({ modifiers: ['Shift'] });
+  await page.getByText('5 selected').waitFor();
+  await row('Nightly build 410').locator('.open').click({ modifiers: ['Control'] });
+  await page.getByText('4 selected').waitFor();
+  await pause(page);
+  await shot('16-bulk');
+  await page.getByRole('button', { name: 'Archive selected' }).click();
+  await page.locator('.pill').getByText('4 messages').waitFor();
+  await page.waitForFunction(() => ![...document.querySelectorAll('.row')].some((r) => r.textContent.includes('build 412')));
+  assert.equal(await row('Nightly build 410').count(), 1);
+  await page.locator('.pill').getByRole('button', { name: 'Undo' }).click();
+  await row('Nightly build 412').waitFor();
+
+  await page.getByRole('button', { name: 'Select', exact: true }).click();
+  await pause(page);
+  await shot('17-select-menu');
+  await page.locator('.popover').getByRole('button', { name: 'Unread' }).click();
+  await page.getByText('2 selected').waitFor();
+  await page.getByRole('button', { name: 'Move selected to folder' }).waitFor();
+  await page.keyboard.press('Escape');
+  await page.locator('.bulk').waitFor({ state: 'hidden' });
+
+  // One account: tick what is loaded, then the whole folder, and file it.
+  await page.getByRole('button', { name: 'Accounts' }).click();
+  await page.locator('.popover .entry').filter({ hasText: 'mila@northlight.test' }).click();
+  await row('Site plan').waitFor();
+  await page.waitForFunction(() => !document.querySelector('.ghost'));
+  await page.keyboard.press('Control+a');
+  await page.getByText('40 selected').waitFor();
+  await page.getByRole('button', { name: 'Select everything in Inbox' }).click();
+  await page.getByText('54 selected').waitFor();
+  await page.getByRole('button', { name: 'Move selected to folder' }).click();
+  await page.locator('.popover').getByRole('button', { name: 'Receipts' }).click();
+  await page.locator('.pill').getByText('Moved to Receipts').waitFor();
+  await page.getByText('Nothing here. Enjoy the view.').waitFor();
+  await page.locator('.pill').getByRole('button', { name: 'Undo' }).click();
+  await row('Site plan').waitFor();
+
+  // Trash asks before deleting for good.
+  await row('Nightly build 412').locator('.pick').click();
+  await row('Nightly build 411').locator('.pick').click();
+  await page.keyboard.press('Delete');
+  await page.locator('.pill').getByText('Moved to trash').waitFor();
+  await page.getByRole('button', { name: 'Trash' }).click();
+  await row('Nightly build 412').waitFor();
+  await page.getByRole('button', { name: 'Select', exact: true }).click();
+  await page.getByRole('button', { name: 'Empty trash' }).click();
+  await page.getByText('Delete 3 messages forever?').waitFor();
+  assert.equal(await row('Nightly').count(), 2);
+  await page.locator('.pill').getByRole('button', { name: 'Delete' }).click();
+  await page.getByText('Trash is empty.').waitFor();
+  await page.getByRole('button', { name: 'Inbox' }).click();
+  await page.getByRole('button', { name: 'Accounts' }).click();
+  await page.locator('.popover .entry').filter({ hasText: 'All accounts' }).click();
+  await row('Zaboravila sam').waitFor();
+
   // OpenPGP: Ana lives in this test, with her own keyring.
   const ana = new Keyring();
   const anaAccount = { email: 'ana@example.test', name: 'Ana Ilić', provider: 'custom' };

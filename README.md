@@ -8,8 +8,14 @@ npm run demo      # sample mail on local servers, no account needed
 npm start         # the real app
 npm test          # mail engine tests
 npm run test:ui   # drives the app and saves screenshots to shots/
-npm run package   # builds dist/Drift Mail-win32-x64/Drift Mail.exe
+npm run installer # builds dist/Drift-Mail-Setup-<version>.exe
 ```
+
+## Installing
+
+Run `Drift-Mail-Setup-<version>.exe`. It installs for the current user without admin rights, adds Start menu and desktop shortcuts, and opens the app. The installer is not code-signed, so Windows may warn about an unknown publisher on other computers.
+
+Run a newer installer to update. Remove Drift under Windows Settings, Apps. Both keep your accounts and keys in `%APPDATA%/Drift Mail`; delete that folder too if you want them gone, after backing up any OpenPGP keys.
 
 ## Signing in
 
@@ -34,4 +40,4 @@ Drift speaks OpenPGP (PGP/MIME), so it works with Thunderbird, GnuPG and others.
 
 ## Shortcuts
 
-`J`/`K` move, `C` compose, `R` reply, `A` reply all, `F` forward, `E` archive, `Del` delete, `U` mark unread, `/` search, `Esc` close, `Ctrl+Enter` send.
+`J`/`K` move, `C` compose, `R` reply, `A` reply all, `F` forward, `E` archive, `Del` delete, `U` mark unread, `/` search, `X` select, `Ctrl+A` select all loaded, `Shift`/`Ctrl`+click select several, `Esc` clear or close, `Ctrl+Enter` send.

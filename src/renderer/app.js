@@ -27,6 +27,9 @@ const state = {
   cursors: new Map(),
   leaving: new Set(), // keys being moved, hidden until the server confirms
   selected: null,
+  picked: new Map(), // ticked messages: key -> { accountId, path, uid }
+  anchor: null, // where a shift-click range starts
+  whole: false, // the tick covers the whole folder, not only what is loaded
   unread: new Map(),
   offline: new Map(),
   loading: 0,
@@ -87,6 +90,7 @@ async function load() {
   const mine = (run += 1);
   state.items.clear();
   state.cursors.clear();
+  clearPicked();
   closeReader();
   drawListHead();
   list.replaceChildren(marker, ...Array.from({ length: 7 }, (_, i) => h('li', { class: 'ghost', 'aria-hidden': 'true', style: `--i:${i}` })));
@@ -174,7 +178,9 @@ const scroller = h('div', { class: 'scroller', onscroll: (e) => { if (e.target.s
 const heading = h('h2');
 const scopeLabel = h('span');
 const searchBox = h('input', { type: 'search', placeholder: 'Search', 'aria-label': 'Search mail', spellcheck: 'false' });
-const listPanel = h('section', { class: 'island list', 'aria-label': 'Messages' }, h('header', {}, h('div', {}, heading, scopeLabel), h('label', { class: 'search' }, icon('search'), searchBox)), scroller);
+const selectButton = iconButton('list-checks', 'Select', (e) => togglePopover(e.currentTarget, 'Select', selectPanel), { 'aria-expanded': 'false' });
+const bulk = h('div', { class: 'bulk', role: 'toolbar', 'aria-label': 'Selected messages', hidden: true });
+const listPanel = h('section', { class: 'island list', 'aria-label': 'Messages' }, h('header', {}, h('div', {}, heading, scopeLabel), selectButton, h('label', { class: 'search' }, icon('search'), searchBox)), bulk, scroller);
 
 let typing = 0;
 searchBox.addEventListener('input', () => {
@@ -210,12 +216,16 @@ function fillRow(row, item) {
   row.className = `row ${item.seen ? '' : 'unseen'}`;
   const who = outgoing ? `To ${item.to.length ? item.to.map(nameOf).join(', ') : 'nobody yet'}` : nameOf(person);
   row.replaceChildren(
-    h('button', { type: 'button', class: 'open', onclick: () => open(state.items.get(row.dataset.key) ?? item, row) },
+    h('button', { type: 'button', class: 'open', onclick: (e) => {
+      if (e.shiftKey || e.ctrlKey || e.metaKey) pick(row.dataset.key, e.shiftKey);
+      else open(state.items.get(row.dataset.key) ?? item, row);
+    } },
       avatar(person),
       h('span', { class: 'words' },
         h('span', { class: 'top' }, h('b', {}, who), item.encrypted ? icon('lock') : null, item.answered ? icon('reply') : null, item.attachments ? icon('paperclip') : null, item.starred ? h('i', { class: 'star' }, icon('star')) : null, h('time', {}, shortDate(item.date))),
         h('span', { class: 'subject' }, titleOf(item)),
         h('span', { class: 'snippet' }, item.snippet || ' '))),
+    h('button', { type: 'button', class: 'pick', role: 'checkbox', 'aria-checked': 'false', 'aria-label': `Select ${titleOf(item)}`, onclick: (e) => pick(row.dataset.key, e.shiftKey) }, h('span', {}, icon('check'))),
     h('span', { class: 'quick' },
       state.folder.role === 'archive' ? null : iconButton('archive', 'Archive', () => act(item, 'archive')),
       iconButton('trash-2', 'Delete', () => act(item, 'trash'))));
@@ -223,6 +233,7 @@ function fillRow(row, item) {
 
 function drawList({ entrance = false, quiet = false } = {}) {
   const items = visible();
+  if (!state.whole) for (const key of state.picked.keys()) if (!state.items.has(key)) state.picked.delete(key);
   const keep = new Set(items.map(keyOf));
   for (const [key, row] of rows) {
     if (keep.has(key)) continue;
@@ -253,6 +264,7 @@ function drawList({ entrance = false, quiet = false } = {}) {
   note.hidden = items.length > 0 || state.loading > 1;
   note.textContent = state.query ? `No messages match “${state.query}”.` : EMPTY[state.folder.role] ?? 'This folder is empty.';
   placeMarker(items);
+  drawPicked();
 }
 
 /** The highlight glides between rows and stretches a little on the way. */
@@ -430,6 +442,7 @@ function drawActions(bar, item, message) {
     iconButton('mail-open', 'Mark unread (U)', () => { setFlag(item, 'seen', false); closeReader(); }),
     role === 'archive' ? '' : iconButton('archive', 'Archive (E)', () => act(item, 'archive')),
     role === 'junk' ? iconButton('inbox', 'Not junk', () => act(item, 'inbox')) : iconButton('shield-alert', 'Move to junk', () => act(item, 'junk')),
+    iconButton('folder-input', 'Move to folder', (e) => togglePopover(e.currentTarget, 'Move to', (el) => movePanel(el, [item])), { 'aria-expanded': 'false' }),
     iconButton('trash-2', 'Delete (Del)', () => act(item, 'trash')));
   if (reader) reader.answer = message ? (mode) => answer(item, message, mode, bar) : null;
   if (reader) reader.item = item;
@@ -456,49 +469,246 @@ async function setFlag(item, flag, on) {
 }
 
 const DONE = { archive: ['archive', 'Archived'], trash: ['trash-2', 'Moved to trash'], junk: ['shield-alert', 'Moved to junk'], inbox: ['inbox', 'Moved to inbox'] };
+const many = (n) => `${n.toLocaleString('en')} ${n === 1 ? 'message' : 'messages'}`;
 
-function act(item, role) {
-  if (role === 'trash' && state.folder.role === 'trash') {
-    pill.show({ icon: 'triangle-alert', title: 'Delete forever?', sub: 'This cannot be undone', tone: 'bad', ms: 7000, replace: true, action: { label: 'Delete', run: () => take(item, () => mail.destroy(refOf(item)), () => pill.show({ icon: 'trash-2', title: 'Deleted' })) } });
+/** Sorts messages into one batch per account and folder, which is how servers take them. */
+function batches(refs) {
+  const groups = new Map();
+  for (const { accountId, path, uid } of refs) {
+    const key = `${accountId}\n${path}`;
+    if (!groups.has(key)) groups.set(key, { accountId, path, uids: [] });
+    groups.get(key).uids.push(uid);
+  }
+  return [...groups.values()];
+}
+
+/** Archives, deletes or files messages. Takes one message or a list; target is a role or { path, name }. */
+function act(what, target) {
+  const refs = [].concat(what);
+  const about = refs.length === 1 && refs[0].subject !== undefined ? titleOf(refs[0]) : many(refs.length);
+  if (target === 'trash' && state.folder.role === 'trash') {
+    destroy(refs);
     return;
   }
-  const [glyph, title] = DONE[role];
-  take(item, () => mail.move(refOf(item), { role }), (landed) => {
+  const [glyph, title] = DONE[target] ?? ['folder-input', `Moved to ${target.name}`];
+  const wanted = target.path ? { to: target.path } : { role: target };
+  take(refs, title, (batch) => mail.move(batch, wanted), (results) => {
+    const undoable = results.every(({ batch, result }) => result.uids.length === batch.uids.length);
     pill.show({
       icon: glyph,
       title,
-      sub: titleOf(item),
-      ms: 6000,
+      sub: about,
+      ms: refs.length > 1 ? 9000 : 6000,
       replace: true,
-      action: landed.uid ? { label: 'Undo', run: () => mail.move({ accountId: item.accountId, ...landed }, { to: item.path }).then(refresh, (err) => fail('Could not undo', err)) } : null,
+      action: undoable ? { label: 'Undo', run: () => Promise.all(results.map(({ batch, result }) => mail.move({ accountId: batch.accountId, path: result.path, uids: result.uids }, { to: batch.path }))).catch((err) => fail('Could not undo', err)).then(refresh) } : null,
     });
   });
 }
 
-/** Takes a message out of the list at once, and puts it back if the server objects. */
-async function take(item, job, done) {
-  const key = keyOf(item);
+function destroy(refs) {
+  pill.show({
+    icon: 'triangle-alert', title: refs.length === 1 ? 'Delete forever?' : `Delete ${many(refs.length)} forever?`, sub: 'This cannot be undone', tone: 'bad', ms: 9000, replace: true,
+    action: { label: 'Delete', run: () => take(refs, 'Deleted', (batch) => mail.destroy(batch), () => pill.show({ icon: 'trash-2', title: 'Deleted', sub: many(refs.length) })) },
+  });
+}
+
+/** Takes messages out of the list at once, and puts back whatever the server refuses. */
+async function take(refs, title, job, done) {
+  const keys = refs.map(keyOf);
+  const gone = new Set(keys);
   const items = visible();
-  const index = items.findIndex((i) => keyOf(i) === key);
-  const wasOpen = state.selected === key;
-  state.leaving.add(key);
-  if (wasOpen) {
-    const next = items[index + 1] ?? items[index - 1];
+  const at = items.findIndex((i) => keyOf(i) === state.selected);
+  keys.forEach((k) => state.leaving.add(k));
+  clearPicked();
+  if (gone.has(state.selected)) {
+    // After a single message, move on to its neighbour. After a batch, go back to the view.
+    const next = refs.length === 1 ? items[at + 1] ?? items[at - 1] : null;
     if (next) open(next);
     else closeReader();
   }
   drawList();
-  try {
-    const result = await job();
-    state.items.delete(key);
-    done(result);
-  } catch (err) {
-    fail('That did not work', err);
-  } finally {
-    state.leaving.delete(key);
-    drawList();
-    countUnread();
+  if (refs.length > 100) pill.show({ icon: 'refresh-cw', title: 'Working', sub: many(refs.length), spin: true, ms: 120000, replace: true });
+  const groups = batches(refs);
+  const settled = await Promise.allSettled(groups.map(job));
+  const worked = [];
+  let error = null;
+  settled.forEach((s, i) => {
+    const batch = groups[i];
+    if (s.status === 'fulfilled') {
+      worked.push({ batch, result: s.value });
+      batch.uids.forEach((uid) => state.items.delete(keyOf({ ...batch, uid })));
+    } else error = s.reason;
+  });
+  if (refs.length > 100) pill.done();
+  if (worked.length) done(worked);
+  if (error) fail(`${title}: some or all failed`, error);
+  keys.forEach((k) => state.leaving.delete(k));
+  drawList();
+  if (error) refresh();
+  else countUnread();
+  if (visible().length < 12) loadMore();
+}
+
+/* ---------- Selecting several ---------- */
+
+function clearPicked() {
+  state.picked.clear();
+  state.whole = false;
+  state.anchor = null;
+  drawPicked();
+}
+
+function pick(key, range = false) {
+  const items = visible();
+  const keys = items.map(keyOf);
+  const on = !state.picked.has(key);
+  const from = range ? keys.indexOf(state.anchor) : -1;
+  const to = keys.indexOf(key);
+  const span = from < 0 ? [to, to] : [Math.min(from, to), Math.max(from, to)];
+  // A range always ticks; a plain click toggles.
+  for (const item of items.slice(span[0], span[1] + 1)) {
+    if (from >= 0 || on) state.picked.set(keyOf(item), refOf(item));
+    else state.picked.delete(keyOf(item));
   }
+  state.whole = false;
+  state.anchor = key;
+  drawPicked();
+}
+
+function pickWhere(test) {
+  state.picked = new Map(visible().filter(test).map((i) => [keyOf(i), refOf(i)]));
+  state.whole = false;
+  state.anchor = null;
+  drawPicked();
+  if (!state.picked.size) pill.show({ icon: 'list-checks', title: 'Nothing to select' });
+}
+
+async function everything(unseen = false) {
+  const { folder, query } = state;
+  const found = await Promise.all(scoped().map(async (a) => {
+    const { path, uids } = await mail.all(a.id, { role: folder.role, path: folder.path, query, unseen });
+    return uids.map((uid) => ({ accountId: a.id, path, uid }));
+  }));
+  return found.flat();
+}
+
+/** Ticks every message in the folder or search, loaded or not. */
+async function pickWhole() {
+  const mine = run;
+  try {
+    const refs = await everything();
+    if (mine !== run) return;
+    state.picked = new Map(refs.map((ref) => [keyOf(ref), ref]));
+    state.whole = true;
+    drawPicked();
+  } catch (err) {
+    fail('Could not select everything', err);
+  }
+}
+
+/** Sets a flag on many messages, showing it at once and rolling back if the server objects. */
+async function flagMany(refs, flag, on) {
+  const before = refs.map((ref) => state.items.get(keyOf(ref))).filter(Boolean).map((item) => [item, item[flag]]);
+  before.forEach(([item]) => { item[flag] = on; });
+  drawList();
+  try {
+    await Promise.all(batches(refs).map((batch) => mail.setFlag(batch, flag, on)));
+    const words = flag === 'starred' ? (on ? 'Starred' : 'Stars removed') : on ? 'Marked as read' : 'Marked as unread';
+    pill.show({ icon: flag === 'starred' ? 'star' : on ? 'mail-open' : 'mail', title: words, sub: many(refs.length) });
+  } catch (err) {
+    before.forEach(([item, value]) => { item[flag] = value; });
+    drawList();
+    fail('Change not saved', err);
+  }
+  countUnread();
+}
+
+function drawPicked() {
+  const { picked } = state;
+  for (const [key, row] of rows) {
+    row.classList.toggle('picked', picked.has(key));
+    row.querySelector('.pick')?.setAttribute('aria-checked', String(picked.has(key)));
+  }
+  listPanel.classList.toggle('picking', picked.size > 0);
+  if (!picked.size) {
+    bulk.hidden = true;
+    return;
+  }
+  const refs = [...picked.values()];
+  const loaded = refs.map((ref) => state.items.get(keyOf(ref))).filter(Boolean);
+  const unread = loaded.some((i) => !i.seen) || loaded.length < refs.length;
+  const starring = loaded.some((i) => !i.starred);
+  const { role } = state.folder;
+  const items = visible();
+  const all = items.length > 0 && items.every((i) => picked.has(keyOf(i)));
+  const more = all && !state.whole && [...state.cursors.values()].some(Boolean);
+  const name = state.query ? 'this search' : heading.textContent;
+  const first = bulk.hidden;
+  bulk.hidden = false;
+  bulk.replaceChildren(
+    h('div', { class: 'bulk-top' },
+      h('button', { type: 'button', class: 'tick', role: 'checkbox', 'aria-checked': all ? 'true' : 'mixed', 'aria-label': 'Select all loaded', onclick: () => (all ? clearPicked() : pickWhere(() => true)) }, icon(all ? 'check' : 'list-checks')),
+      h('b', {}, `${picked.size.toLocaleString('en')} selected`),
+      iconButton('x', 'Clear selection (Esc)', clearPicked)),
+    more ? h('button', { type: 'button', class: 'quiet', onclick: pickWhole }, `Select everything in ${name}`) : '',
+    h('div', { class: 'bulk-actions' },
+      role === 'archive' ? '' : iconButton('archive', 'Archive selected', () => act(refs, 'archive')),
+      iconButton('trash-2', role === 'trash' ? 'Delete selected forever' : 'Delete selected', () => act(refs, 'trash')),
+      role === 'junk' ? iconButton('inbox', 'Selected are not junk', () => act(refs, 'inbox')) : iconButton('shield-alert', 'Move selected to junk', () => act(refs, 'junk')),
+      h('span', { class: 'split' }),
+      unread ? iconButton('mail-open', 'Mark selected as read', () => flagMany(refs, 'seen', true)) : iconButton('mail', 'Mark selected as unread', () => flagMany(refs, 'seen', false)),
+      iconButton('star', starring ? 'Star selected' : 'Remove stars from selected', () => flagMany(refs, 'starred', starring), { class: starring ? '' : 'starred' }),
+      iconButton('folder-input', 'Move selected to folder', (e) => togglePopover(e.currentTarget, 'Move to', (el) => movePanel(el, refs)), { 'aria-expanded': 'false' })));
+  if (first) {
+    animate(bulk, [{ height: 0, opacity: 0 }, { height: `${bulk.offsetHeight}px`, opacity: 1 }], 'snappy');
+    stagger(bulk.querySelectorAll('.bulk-actions > *'), 30, 18);
+  }
+}
+
+function selectPanel(el) {
+  const { role } = state.folder;
+  const entry = (glyph, label, job) => h('button', { type: 'button', class: 'entry', 'data-in': true, onclick: () => { closePopover(); job(); } }, icon(glyph), h('span', {}, label));
+  el.append(h('h3', { 'data-in': true }, 'Select'), h('div', { class: 'folder-list' },
+    entry('list-checks', 'All', () => pickWhere(() => true)),
+    entry('mail', 'Unread', () => pickWhere((i) => !i.seen)),
+    entry('mail-open', 'Read', () => pickWhere((i) => i.seen)),
+    entry('star', 'Starred', () => pickWhere((i) => i.starred)),
+    h('hr'),
+    entry('check-check', `Mark all in ${state.query ? 'this search' : heading.textContent} as read`, async () => {
+      try {
+        const refs = await everything(true);
+        if (refs.length) await flagMany(refs, 'seen', true);
+        else pill.show({ icon: 'check-check', title: 'Already all read' });
+      } catch (err) {
+        fail('Could not mark all as read', err);
+      }
+    }),
+    ['trash', 'junk'].includes(role) && !state.query ? entry('trash-2', `Empty ${LABEL[role].toLowerCase()}`, async () => {
+      try {
+        const refs = await everything();
+        if (refs.length) destroy(refs);
+        else pill.show({ icon: 'check', title: 'Already empty' });
+      } catch (err) {
+        fail('Could not empty the folder', err);
+      }
+    }) : ''));
+}
+
+function movePanel(el, refs) {
+  const owners = new Set(refs.map((r) => r.accountId));
+  const box = h('div', { class: 'folder-list' }, h('p', { class: 'lead' }, 'Looking for folders…'));
+  el.append(h('h3', { 'data-in': true }, 'Move to'), box);
+  if (owners.size > 1) {
+    box.replaceChildren(h('p', { class: 'lead' }, 'These messages belong to different accounts. Select messages from one account to move them.'));
+    return;
+  }
+  const from = new Set(refs.map((r) => r.path));
+  const hidden = new Set(['\\Drafts', '\\Sent', '\\All', '\\Flagged', '\\Important']);
+  mail.folders([...owners][0]).then((folders) => {
+    const targets = folders.filter((f) => !hidden.has(f.use) && !from.has(f.path));
+    box.replaceChildren(...targets.map((f) => h('button', { type: 'button', class: 'entry', 'data-in': true, onclick: () => { closePopover(); act(refs, f.path === 'INBOX' ? 'inbox' : f); } }, icon(f.path === 'INBOX' ? 'inbox' : 'folder'), h('span', {}, f.path === 'INBOX' ? 'Inbox' : f.path))));
+    stagger(box.children);
+  }, (err) => box.replaceChildren(h('p', { class: 'lead' }, `Folders could not load. ${err.message}`)));
 }
 
 /* ---------- Writing ---------- */
@@ -755,16 +965,29 @@ function step(by) {
 }
 
 function shortcuts(e) {
-  if (e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || !state.accounts.length || $('.sheet')) return;
-  const item = reader?.item;
+  const typingNow = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
+  if ((e.ctrlKey || e.metaKey) && e.key === 'a' && !typingNow && !$('.sheet') && e.target.ownerDocument === document) {
+    e.preventDefault();
+    if (visible().length) pickWhere(() => true);
+    return;
+  }
+  if (e.ctrlKey || e.metaKey || e.altKey || typingNow || !state.accounts.length || $('.sheet')) return;
+  // Ticked messages take precedence over the open one.
+  const ticked = [...state.picked.values()];
+  const item = ticked.length ? ticked : reader?.item;
   const keys = {
+    x: () => state.selected && pick(state.selected),
     j: () => step(1), ArrowDown: () => step(1), k: () => step(-1), ArrowUp: () => step(-1),
     c: () => write(), '/': () => searchBox.focus(),
     r: () => reader?.answer?.('reply'), a: () => reader?.answer?.('all'), f: () => reader?.answer?.('forward'),
     e: () => item && state.folder.role !== 'archive' && act(item, 'archive'),
     Delete: () => item && act(item, 'trash'),
-    u: () => { if (item) { setFlag(item, 'seen', false); closeReader(); } },
-    Escape: () => { if (!closePopover() && reader) closeReader(); },
+    u: () => { if (ticked.length) flagMany(ticked, 'seen', false); else if (item) { setFlag(item, 'seen', false); closeReader(); } },
+    Escape: () => {
+      if (closePopover()) return;
+      if (ticked.length) clearPicked();
+      else if (reader) closeReader();
+    },
   };
   if (!Object.hasOwn(keys, e.key)) return;
   e.preventDefault();

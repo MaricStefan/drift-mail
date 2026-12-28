@@ -148,6 +148,7 @@ const api = {
   folders: (id) => get(id).folders(true),
   unread: (id) => get(id).unread(),
   list: (id, options) => get(id).list(options),
+  all: (id, options) => get(id).all(options),
   read: (ref) => get(ref.accountId).read(ref),
   setFlag: (ref, flag, on) => get(ref.accountId).setFlag(ref, flag, on),
   move: (ref, target) => get(ref.accountId).move(ref, target),
