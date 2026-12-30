@@ -8,11 +8,12 @@ import { preview } from './preview.js';
 import { openKeys } from './keys.js';
 import { openSheet } from './sheet.js';
 import { Pill } from './pill.js';
-import { SCENES, resolveScene, showScene } from './scene.js';
+import { resolveScene, showScene } from './scene.js';
+import { openSettings } from './settings.js';
 
 const { mail } = window;
 const $ = (s) => document.querySelector(s);
-const ROW = 84;
+const rowHeight = () => (state.settings.compact ? 62 : 84);
 const ROLES = [['inbox', 'Inbox', 'inbox'], ['starred', 'Starred', 'star'], ['sent', 'Sent', 'send'], ['drafts', 'Drafts', 'file-pen'], ['archive', 'Archive', 'archive'], ['junk', 'Junk', 'shield-alert'], ['trash', 'Trash', 'trash-2']];
 const LABEL = Object.fromEntries(ROLES.map(([role, label]) => [role, label]));
 const EMPTY = { inbox: 'Nothing here. Enjoy the view.', starred: 'Star a message to keep it here.', sent: 'Messages you send land here.', drafts: 'No unfinished messages.', archive: 'Archived messages land here.', junk: 'No junk.', trash: 'Trash is empty.' };
@@ -212,7 +213,7 @@ const rows = new Map();
 const marker = h('li', { class: 'marker', 'aria-hidden': 'true', hidden: true });
 const list = h('ul', { class: 'rows' }, marker);
 const note = h('p', { class: 'empty', hidden: true });
-const scroller = h('div', { class: 'scroller', onscroll: (e) => { if (e.target.scrollHeight - e.target.scrollTop - e.target.clientHeight < ROW * 6) loadMore(); } }, list, note);
+const scroller = h('div', { class: 'scroller', onscroll: (e) => { if (e.target.scrollHeight - e.target.scrollTop - e.target.clientHeight < rowHeight() * 6) loadMore(); } }, list, note);
 const heading = h('h2');
 const scopeLabel = h('span');
 const searchBox = h('input', { type: 'search', placeholder: 'Search', 'aria-label': 'Search mail', spellcheck: 'false' });
@@ -278,7 +279,7 @@ function drawList({ entrance = false, quiet = false } = {}) {
     rows.delete(key);
     row.classList.add('leaving');
     row.inert = true;
-    animate(row, [{ height: `${ROW}px`, opacity: 1, translate: '0 0' }, { opacity: 0, translate: '46px 0', offset: 0.5 }, { height: 0, opacity: 0, translate: '46px 0' }], 'exit', { duration: 300, fill: 'forwards' }).finished.then(() => row.remove());
+    animate(row, [{ height: `${rowHeight()}px`, opacity: 1, translate: '0 0' }, { opacity: 0, translate: '46px 0', offset: 0.5 }, { height: 0, opacity: 0, translate: '46px 0' }], 'exit', { duration: 300, fill: 'forwards' }).finished.then(() => row.remove());
   }
   let at = marker.nextElementSibling;
   const fresh = [];
@@ -298,7 +299,7 @@ function drawList({ entrance = false, quiet = false } = {}) {
     else list.insertBefore(row, at);
   }
   if (entrance) stagger(fresh, 0, 32);
-  else if (!quiet) for (const row of fresh) animate(row, [{ height: 0, opacity: 0, scale: 0.9 }, { height: `${ROW}px`, opacity: 1, scale: 1 }], 'bouncy');
+  else if (!quiet) for (const row of fresh) animate(row, [{ height: 0, opacity: 0, scale: 0.9 }, { height: `${rowHeight()}px`, opacity: 1, scale: 1 }], 'bouncy');
   note.hidden = items.length > 0 || state.loading > 1;
   note.textContent = state.query ? `No messages match “${state.query}”.` : EMPTY[state.folder.role] ?? 'This folder is empty.';
   placeMarker(items);
@@ -313,7 +314,7 @@ function placeMarker(items = visible()) {
     marker.hidden = true;
     return;
   }
-  const y = index * ROW;
+  const y = index * rowHeight();
   const from = marker.hidden ? null : Number(marker.dataset.y);
   marker.hidden = false;
   marker.dataset.y = y;
@@ -350,7 +351,7 @@ async function open(item, row = rows.get(keyOf(item))) {
   const head = h('div', { class: 'subject-line', 'data-in': true }, h('h1', {}, titleOf(item)));
   const people = h('div', { class: 'people', 'data-in': true }, avatar(item.from), h('div', {}, h('b', {}, nameOf(item.from)), h('small', {}, item.from.address)), h('time', {}, new Date(item.date).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })));
   const paper = h('div', { class: 'paper waiting', 'data-in': true });
-  const body = h('div', { class: 'reader-body' }, head, people, paper);
+  const body = h('div', { class: 'reader-body', onwheel: zoomWheel }, head, people, paper);
   const actions = h('div', { class: 'actions' });
   const address = h('div', { class: 'address', 'aria-hidden': 'true' });
   if (!reader) {
@@ -391,7 +392,7 @@ async function open(item, row = rows.get(keyOf(item))) {
   if (message.pgp?.error) {
     paper.classList.remove('waiting');
     paper.replaceChildren(h('p', { class: 'problem' }, message.pgp.error));
-    if (!item.seen) setFlag(item, 'seen', true);
+    markOpened(item, key);
     return;
   }
   if (message.attachments.length) {
@@ -401,7 +402,11 @@ async function open(item, row = rows.get(keyOf(item))) {
   }
   const show = (images) => {
     paper.classList.remove('waiting');
-    paper.replaceChildren(frameFor(message, { images, onkeydown: shortcuts, onhover: (url) => { address.textContent = url; }, onsuspect: warn }));
+    const frame = frameFor(message, { images, dark: state.settings.emails === 'dark', onkeydown: shortcuts, onwheel: zoomWheel, onhover: (url) => { address.textContent = url; }, onsuspect: warn });
+    frame.setZoom(state.settings.textSize);
+    paper.classList.toggle('dark', state.settings.emails === 'dark');
+    paper.replaceChildren(frame);
+    reader.frame = frame;
   };
   // Decrypted mail never loads remote images on its own, whatever the setting says.
   const automatic = state.settings.images && !message.pgp?.encrypted;
@@ -411,7 +416,7 @@ async function open(item, row = rows.get(keyOf(item))) {
   }
   show(automatic);
   drawActions(actions, item, message);
-  if (!item.seen) setFlag(item, 'seen', true);
+  markOpened(item, key);
 }
 
 /** One line each for encryption and signature, in words that claim no more than was checked. */
@@ -472,6 +477,35 @@ async function save(item, a) {
   }
 }
 
+const SIZES = [0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
+
+/** Sets how large emails are shown, now and from here on. */
+function zoomEmail(size, save = true) {
+  reader?.frame?.setZoom(size);
+  const label = $('.zoom b');
+  if (label) label.textContent = `${Math.round(size * 100)}%`;
+  if (!save) return;
+  state.settings.textSize = size;
+  mail.setSetting('textSize', size).catch((err) => fail('Setting not saved', err));
+}
+function zoomBy(by) {
+  const now = state.settings.textSize;
+  if (!by) zoomEmail(1);
+  else zoomEmail((by > 0 ? SIZES.find((s) => s > now + 0.01) : SIZES.findLast((s) => s < now - 0.01)) ?? now);
+}
+function zoomWheel(e) {
+  if (!e.ctrlKey) return;
+  e.preventDefault();
+  zoomBy(e.deltaY < 0 ? 1 : -1);
+}
+
+function markOpened(item, key) {
+  if (item.seen || state.settings.markRead === 'never') return;
+  const mark = () => { if (!item.seen) setFlag(item, 'seen', true); };
+  if (state.settings.markRead === 'now') mark();
+  else setTimeout(() => { if (reader?.key === key) mark(); }, 5000);
+}
+
 function drawActions(bar, item, message) {
   const wait = { disabled: !message };
   const star = iconButton('star', item.starred ? 'Remove star' : 'Star', () => {
@@ -483,13 +517,18 @@ function drawActions(bar, item, message) {
   const { role } = state.folder;
   bar.replaceChildren(
     iconButton('chevron-left', 'Close (Esc)', closeReader),
+    h('span', { class: 'zoom', role: 'group', 'aria-label': 'Email text size' },
+      h('button', { type: 'button', title: 'Smaller text (Ctrl -)', 'aria-label': 'Smaller text', onclick: () => zoomBy(-1) }, 'A'),
+      h('b', { 'aria-live': 'polite' }, `${Math.round(state.settings.textSize * 100)}%`),
+      h('button', { type: 'button', title: 'Larger text (Ctrl +)', 'aria-label': 'Larger text', onclick: () => zoomBy(1) }, 'A')),
     h('span', { class: 'gap' }),
     iconButton('reply', 'Reply (R)', (e) => answer(item, message, 'reply', e.currentTarget), wait),
     message && message.to.length + message.cc.length > 1 ? iconButton('reply-all', 'Reply all (A)', (e) => answer(item, message, 'all', e.currentTarget)) : '',
     iconButton('forward', 'Forward (F)', (e) => answer(item, message, 'forward', e.currentTarget), wait),
     h('span', { class: 'split' }),
     star,
-    iconButton('mail-open', 'Mark unread (U)', () => { setFlag(item, 'seen', false); closeReader(); }),
+    item.seen || state.settings.markRead === 'now' ? iconButton('mail-open', 'Mark unread (U)', () => { setFlag(item, 'seen', false); closeReader(); })
+      : iconButton('mail', 'Mark read', () => { setFlag(item, 'seen', true); drawActions(bar, item, message); }),
     role === 'archive' ? '' : iconButton('archive', 'Archive (E)', () => act(item, 'archive')),
     role === 'junk' ? iconButton('inbox', 'Not junk', () => act(item, 'inbox')) : iconButton('shield-alert', 'Move to junk', () => act(item, 'junk')),
     iconButton('folder-input', 'Move to folder', (e) => togglePopover(e.currentTarget, 'Move to', (el) => movePanel(el, [item])), { 'aria-expanded': 'false' }),
@@ -881,7 +920,7 @@ function buildDock() {
     }
   });
   apps.addEventListener('pointerleave', () => icons.forEach((b) => b.style.setProperty('--near', 0)));
-  const settings = h('button', { type: 'button', class: 'island single', title: 'Settings', 'aria-label': 'Settings', 'aria-expanded': 'false', onclick: (e) => togglePopover(e.currentTarget, 'Settings', settingsPanel) }, icon('settings-2'));
+  const settings = h('button', { type: 'button', class: 'island single', title: 'Settings', 'aria-label': 'Settings', onclick: (e) => showSettings(e.currentTarget) }, icon('settings-2'));
   const compose = h('button', { type: 'button', id: 'compose', class: 'island', title: 'New message (C)', onclick: () => write() }, icon('pen-line'), 'Compose');
   const modules = [who, pill.el, apps, settings, compose];
   dock.replaceChildren(...modules);
@@ -925,32 +964,30 @@ function foldersPanel(el) {
   }, (err) => box.replaceChildren(h('p', { class: 'lead' }, `Folders could not load. ${err.message}`)));
 }
 
-function settingsPanel(el) {
-  const set = (key, value) => {
-    state.settings[key] = value;
-    if (key === 'updates' && !value) {
-      state.update = null;
-      drawRest();
-    }
-    mail.setSetting(key, value).catch((err) => fail('Setting not saved', err));
-  };
-  const scenes = [['auto', 'Auto'], ...Object.entries(SCENES).map(([id, s]) => [id, s.label])];
-  const swatches = h('div', { class: 'swatches', role: 'group', 'aria-label': 'Wallpaper', 'data-in': true }, scenes.map(([id, label]) => {
-    const sky = SCENES[id]?.sky;
-    return h('button', { type: 'button', 'aria-pressed': String(state.settings.scene === id), onclick: (e) => {
-      set('scene', id);
-      for (const b of swatches.children) b.setAttribute('aria-pressed', String(b === e.currentTarget));
-      drawScene();
-    } }, h('i', { style: `background:${sky ? `linear-gradient(${sky.join(',')})` : `linear-gradient(100deg,${SCENES.dawn.sky[2]},${SCENES.day.sky[1]},${SCENES.dusk.sky[2]},${SCENES.night.sky[1]})`}` }), label);
-  }));
-  const toggle = (key, label, hint) => h('label', { class: 'toggle', 'data-in': true }, h('span', {}, label, h('small', {}, hint)), h('input', { type: 'checkbox', role: 'switch', checked: state.settings[key], onchange: (e) => set(key, e.target.checked) }));
-  el.classList.add('wide');
-  el.append(h('h3', { 'data-in': true }, 'Wallpaper'), swatches,
-    toggle('notifications', 'Notifications', 'When mail arrives and Drift is in the background'),
-    toggle('images', 'Always load remote images', 'Senders can see when you open their mail'),
-    toggle('updates', 'Update automatically', 'Gets new versions from GitHub in the background'),
-    h('button', { type: 'button', class: 'quiet wide', 'data-in': true, onclick: () => { closePopover(); showKeys($('[aria-label="Settings"]')); } }, icon('key-round'), 'Encryption keys'),
-    h('p', { class: 'version', 'data-in': true }, `Drift ${state.version}`, h('button', { type: 'button', class: 'quiet', onclick: (e) => checkUpdate(e.currentTarget) }, 'Check for updates')));
+function applySetting(key, value) {
+  state.settings[key] = value;
+  mail.setSetting(key, value).catch((err) => fail('Setting not saved', err));
+  if (key === 'updates' && !value) {
+    state.update = null;
+    drawRest();
+  }
+  if (key === 'scene') drawScene();
+  if (key === 'textSize') zoomEmail(value, false);
+  if (key === 'emails') reopen();
+  if (key === 'compact') {
+    applyLook();
+    drawList({ quiet: true });
+  }
+}
+
+/** Settings that change the look of the whole window. */
+function applyLook() {
+  document.documentElement.classList.toggle('compact', state.settings.compact);
+}
+
+function showSettings(source) {
+  closePopover();
+  openSettings({ settings: state.settings, version: state.version, source, set: applySetting, oncheck: checkUpdate, onkeys: () => showKeys(source) });
 }
 
 /* ---------- Accounts ---------- */
@@ -1027,6 +1064,12 @@ function shortcuts(e) {
     if (visible().length) pickWhere(() => true);
     return;
   }
+  const by = { '+': 1, '=': 1, '-': -1, 0: 0 }[e.key];
+  if ((e.ctrlKey || e.metaKey) && by !== undefined && reader && !$('.sheet')) {
+    e.preventDefault();
+    zoomBy(by);
+    return;
+  }
   if (e.ctrlKey || e.metaKey || e.altKey || typingNow || !state.accounts.length || $('.sheet')) return;
   // Ticked messages take precedence over the open one.
   const ticked = [...state.picked.values()];
@@ -1063,7 +1106,7 @@ setInterval(() => { if (state.settings.scene === 'auto') drawScene(); }, 5 * 60 
 
 let settling = 0;
 const inInbox = (accountId) => state.folder.role === 'inbox' && (state.scope === 'all' || state.scope === accountId);
-mail.on((name, data) => {
+const happen = (name, data) => {
   if (name === 'mail') {
     const [first] = data;
     if (inInbox(first.accountId) && !state.query) refresh();
@@ -1094,8 +1137,9 @@ mail.on((name, data) => {
   else if (name === 'mailto') {
     const url = new URL(data);
     write({ to: decodeURIComponent(url.pathname), cc: url.searchParams.get('cc') ?? '', subject: url.searchParams.get('subject') ?? '', text: url.searchParams.get('body') ?? '' });
-  }
-});
+  } else if (name === 'compose') write();
+};
+mail.on(happen);
 
 async function reveal(item) {
   if (!inInbox(item.accountId) || state.query) {
@@ -1111,9 +1155,12 @@ async function reveal(item) {
 
 document.documentElement.style.setProperty('--spring-ms', `${springs.snappy.duration}ms`);
 Object.assign(state, await mail.boot());
+applyLook();
 drawScene();
 if (state.accounts.length) {
   begin();
+  // Something chosen while the window was closed, such as a notification.
+  if (state.waiting) happen(...state.waiting);
   const left = recovered();
   if (left) write(left);
 } else {

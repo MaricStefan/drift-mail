@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync, renameSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { safeStorage } from 'electron';
 
-const DEFAULTS = { scene: 'auto', images: false, notifications: true, updates: true };
+const DEFAULTS = { scene: 'auto', images: false, notifications: true, updates: true, appSize: 1, textSize: 1, emails: 'light', markRead: 'now', compact: false, tray: false, trayTold: false, notifyDetails: true };
 
 export class Store {
   #file;

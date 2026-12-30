@@ -1,13 +1,14 @@
 // One MailAccount per mailbox. No Electron imports, so tests can drive it directly.
 import { EventEmitter } from 'node:events';
 import { ImapFlow } from 'imapflow';
-import nodemailer from 'nodemailer';
-import { simpleParser } from 'mailparser';
 import libqp from 'libqp';
 import iconv from 'iconv-lite';
 import { viewable } from './preview.js';
 
+// Large libraries, loaded when the first message is opened or sent.
+const simpleParser = async (...args) => (await import('mailparser')).simpleParser(...args);
 const PAGE = 40;
+const KEEP_BYTES = 8 * 1024 * 1024; // opened messages kept in memory, besides the latest one
 const SNIPPET_BYTES = 2000;
 const ROLE_FLAG = { sent: '\\Sent', drafts: '\\Drafts', trash: '\\Trash', junk: '\\Junk', archive: '\\Archive', starred: '\\Flagged' };
 const FLAG_NAME = { seen: '\\Seen', starred: '\\Flagged', answered: '\\Answered' };
@@ -108,6 +109,7 @@ export class MailAccount extends EventEmitter {
   #closed = false;
   #boxes = null;
   #parsed = new Map();
+  #sizes = new Map(); // bytes of each opened message
   #returning = Promise.resolve();
   #returned = new Set(); // UIDs this app moved into INBOX, which are not new mail
 
@@ -139,8 +141,9 @@ export class MailAccount extends EventEmitter {
     return client;
   }
 
-  #transport() {
+  async #transport() {
     const { smtp, user, email, provider } = this.account;
+    const { default: nodemailer } = await import('nodemailer');
     return nodemailer.createTransport({
       host: smtp.host,
       port: smtp.port,
@@ -164,7 +167,7 @@ export class MailAccount extends EventEmitter {
         await this.#connect();
       } else throw err;
     }
-    const transport = this.#transport();
+    const transport = await this.#transport();
     try {
       await transport.verify();
     } finally {
@@ -349,12 +352,23 @@ export class MailAccount extends EventEmitter {
       parsed = { ...parsed, html: inner.html, text: inner.text, attachments: inner.attachments, subject: (encrypted && inner.subject) || parsed.subject, pgp: { encrypted, signature, error } };
     }
     this.#parsed.set(key, parsed);
-    if (this.#parsed.size > 12) this.#parsed.delete(this.#parsed.keys().next().value);
+    this.#sizes.set(key, source.length);
+    // The oldest go first. The latest always stays, however large, for its attachments.
+    let total = [...this.#sizes.values()].reduce((sum, n) => sum + n, 0);
+    for (const old of this.#parsed.keys()) {
+      if (old === key || (total <= KEEP_BYTES && this.#parsed.size <= 12)) break;
+      total -= this.#sizes.get(old);
+      this.#parsed.delete(old);
+      this.#sizes.delete(old);
+    }
     return parsed;
   }
 
   /** Drops opened messages, so they are read again with the current keys. */
-  forget() { this.#parsed.clear(); }
+  forget() {
+    this.#parsed.clear();
+    this.#sizes.clear();
+  }
 
   async read({ path, uid }) {
     const m = await this.#parse(path, uid);
@@ -434,7 +448,7 @@ export class MailAccount extends EventEmitter {
   }
 
   async deliver({ envelope, raw, copy, messageId }) {
-    const transport = this.#transport();
+    const transport = await this.#transport();
     try {
       await transport.sendMail({ envelope, raw });
     } finally {

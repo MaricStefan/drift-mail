@@ -297,3 +297,36 @@ option { background: #16294a; color: var(--text); }
 .preview-ask span { flex: 1; min-width: 0; display: grid; }
 .preview-ask small { color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sheet > .pane { position: absolute; inset: 0; z-index: -1; border-radius: inherit; }
+
+/* Text size, density and settings */
+.zoom { display: flex; align-items: center; margin-left: 6px; border-radius: 18px; background: var(--fill); }
+.zoom button { width: 38px; height: 36px; border-radius: 18px; font-weight: 700; font-size: 14px; }
+.zoom button:last-child { font-size: 21px; line-height: 1; }
+.zoom button:hover { background: var(--fill-strong); }
+.zoom b { min-width: 44px; text-align: center; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.actions { flex-wrap: wrap; }
+.paper.dark { background: #171717; }
+.compact .row { height: 62px; }
+.compact .row .open { height: 58px; padding: 7px 12px; }
+.compact .pick { top: 4px; }
+.sheet.settings { width: 640px; max-width: calc(100vw - 32px); padding: 0; overflow: hidden; }
+.settings > .scroll { display: grid; gap: 20px; max-height: calc(100vh - 80px); padding: 28px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .28) transparent; }
+.settings section { display: grid; gap: 4px; }
+.settings h3 { font-size: 15px; margin-bottom: 4px; }
+.toggle:has(.choice) { flex-wrap: wrap; cursor: default; }
+.toggle:has(.choice) > span:first-child { flex: 1 1 190px; }
+.toggle .choice { display: flex; flex: none; white-space: nowrap; gap: 3px; padding: 3px; border-radius: 19px; background: var(--fill); }
+.choice button { height: 32px; padding: 0 13px; border-radius: 16px; font-size: 13.5px; }
+.choice button:hover { background: var(--fill); }
+.choice button[aria-pressed="true"] { background: #f4f8ff; color: #10213c; font-weight: 650; }
+/* Large text or a small window: one thing at a time. */
+@media (max-width: 900px) {
+  .list { width: auto; flex: 1; }
+  #stage:has(.reader) .list { display: none; }
+  #compose { font-size: 0; gap: 0; padding: 0 16px; }
+  #dock { gap: 7px; }
+  .apps button { width: 38px; }
+}
+.compact .snippet { display: none; }
+.compact .marker { height: 58px; }
+@media (max-width: 900px) { #hello { display: none; } }

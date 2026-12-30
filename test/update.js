@@ -83,6 +83,7 @@ try {
   await page.locator('.row').first().waitFor();
 
   await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByText('Keep running in the tray').click(); // must not stop the restart
   await page.getByText('Update automatically').click();
   await page.locator('.pill').getByText('Update ready').waitFor({ timeout: 90000 });
   await page.waitForTimeout(900);

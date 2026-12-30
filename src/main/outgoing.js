@@ -1,6 +1,5 @@
 // Builds the MIME bytes for sending, for the Sent copy and for drafts.
 import { randomUUID } from 'node:crypto';
-import MailComposer from 'nodemailer/lib/mail-composer';
 import addressparser from 'nodemailer/lib/addressparser';
 
 const escape = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -70,7 +69,7 @@ export async function buildMessage(account, draft, { pgp = null, original = null
   };
   if (pgp?.encrypt || pgp?.sign) return protect(account, mail, everyone, pgp, lenient);
   const compile = async (keepBcc) => {
-    const node = new MailComposer({ ...mail }).compile();
+    const node = new (await import('nodemailer/lib/mail-composer')).default({ ...mail }).compile();
     node.keepBcc = keepBcc;
     return node.build();
   };
@@ -78,7 +77,7 @@ export async function buildMessage(account, draft, { pgp = null, original = null
   return { envelope: { from: account.email, to: everyone }, raw, copy, messageId };
 }
 
-const build = (mail) => new MailComposer(mail).compile().build();
+const build = async (mail) => new (await import('nodemailer/lib/mail-composer')).default(mail).compile().build();
 const isContent = (line) => /^(content-|mime-version:)/i.test(line);
 const headerLines = (bytes) => {
   const text = bytes.toString('latin1');
@@ -108,7 +107,7 @@ async function protect(account, mail, everyone, { keyring, encrypt, sign }, draf
 
   const { attachments: _files, html: _html, ...outer } = mail;
   const wrap = async (keepBcc) => {
-    const node = new MailComposer({ ...outer, text: '', subject: encrypt ? '...' : subject }).compile();
+    const node = new (await import('nodemailer/lib/mail-composer')).default({ ...outer, text: '', subject: encrypt ? '...' : subject }).compile();
     node.keepBcc = keepBcc;
     const lines = headerLines(await node.build()).filter((l) => !isContent(l));
     return Buffer.concat([Buffer.from(`${lines.join('\r\n')}\r\nMIME-Version: 1.0\r\nContent-Type: ${type}\r\n\r\n`), body]);

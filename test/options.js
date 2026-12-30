@@ -1,0 +1,140 @@
+// Reading sizes, the white-space fixes, settings and the tray, in the real app.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import electronPath from 'electron';
+import { _electron } from 'playwright-core';
+import { startServer } from './server.js';
+
+const from = { name: 'Shop', address: 'shop@example.test' };
+const mail = (subject, html, hours) => ({ from, to: 'me@example.test', subject, html, text: 'x', date: new Date(Date.now() - hours * 36e5) });
+const wide = '<table width="700"><tr><td width="700">A line of text that has to wrap when it is shown large, so nobody scrolls sideways to read it to the end.</td></tr></table>';
+const server = await startServer({ user: 'me@example.test', password: 'demo-only', messages: [
+  mail('Tall page', '<style>.a{min-height:100vh}</style><div class="a" style="height: 100dvh"><p>Hello there</p></div>', 1),
+  mail('Blocked pictures', '<p>Sale</p><img src="https://images.example.test/a.jpg" width="600" height="700"><img src="https://images.example.test/b.jpg" height="500" alt="Our shoes">', 2),
+  mail('Wide', wide, 3),
+  mail('Last one', '<p>End</p>', 4),
+] });
+const profile = mkdtempSync(join(tmpdir(), 'drift-options-'));
+const accounts = [{ id: 'a', provider: 'custom', name: 'Me', password: 'demo-only', ...server.account }];
+const problems = [];
+const launch = async () => {
+  const app = await _electron.launch({ executablePath: electronPath, args: ['.'], env: { ...process.env, DRIFT_DEMO: JSON.stringify({ profile, accounts }) } });
+  const page = await app.firstWindow();
+  page.on('pageerror', (e) => problems.push(e.message));
+  await page.locator('.row').first().waitFor();
+  return { app, page };
+};
+const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
+let app;
+try {
+  let page;
+  ({ app, page } = await launch());
+  const row = (text) => page.locator('.row').filter({ hasText: text });
+  const open = async (text) => { await row(text).locator('.open').click(); await page.getByRole('heading', { name: text }).waitFor(); await page.locator('.paper:not(.waiting) iframe').waitFor(); await wait(700); };
+  const height = () => page.locator('.paper iframe').evaluate((el) => el.offsetHeight);
+  const settings = () => page.getByRole('button', { name: 'Settings' }).click();
+  const inside = page.frameLocator('.paper iframe');
+
+  // Mail sized to the window must not grow, and blocked pictures must not leave holes.
+  await open('Tall page');
+  const first = await height();
+  await wait(1200);
+  assert.ok(first < 250 && first === (await height()), `grew to ${await height()}`);
+  await open('Blocked pictures');
+  assert.ok((await height()) < 250);
+  await inside.getByText('Our shoes').waitFor();
+
+  // Zoom by button and keyboard; wide mail re-wraps; the size is kept.
+  await open('Wide');
+  const small = await inside.locator('td').evaluate((el) => el.getBoundingClientRect().height);
+  await page.getByRole('button', { name: 'Larger text' }).click();
+  await page.keyboard.press('Control+=');
+  await page.keyboard.press('Control+=');
+  await page.keyboard.press('Control+=');
+  await page.locator('.zoom').getByText('175%').waitFor();
+  await wait(300);
+  assert.ok((await inside.locator('td').evaluate((el) => el.getBoundingClientRect().height)) > small * 1.5);
+  assert.ok(await inside.locator('html').evaluate((el) => el.scrollWidth <= el.clientWidth + 1), 'no sideways scrolling');
+
+  // Dark mail, reading marks, density and app size.
+  await settings();
+  await page.getByRole('button', { name: 'Dark', exact: true }).click();
+  await page.getByRole('button', { name: 'Never', exact: true }).click();
+  await page.getByText('Compact list').click();
+  await page.getByRole('button', { name: 'Large', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await open('Last one');
+  assert.match(await inside.locator('html').evaluate((el) => getComputedStyle(el).filter), /invert/);
+  assert.equal(await row('Last one').evaluate((el) => el.classList.contains('unseen')), true);
+  await page.getByRole('button', { name: 'Mark read' }).click();
+  await page.waitForFunction(() => ![...document.querySelectorAll('.row.unseen')].some((r) => r.textContent.includes('Last one')));
+  assert.equal(await row('Last one').evaluate((el) => el.offsetHeight), 62);
+  assert.ok(Math.abs((await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.getZoomFactor())) - 1.15) < 0.01);
+  // Without the tray, closing the window quits.
+  await Promise.all([app.waitForEvent('close'), app.evaluate(({ BrowserWindow }) => { setTimeout(() => BrowserWindow.getAllWindows()[0].close(), 50); })]);
+
+  ({ app, page } = await launch());
+  await open('Wide');
+  await page.locator('.zoom').getByText('175%').waitFor();
+  assert.ok(Math.abs((await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.getZoomFactor())) - 1.15) < 0.01, 'app size is kept');
+  await app.evaluate(({ Menu }) => {
+    const real = Menu.buildFromTemplate;
+    Menu.buildFromTemplate = (items) => { globalThis.trayItems = items; return real(items); };
+  });
+  const choose = (label) => app.evaluate((_e, name) => { globalThis.trayItems.find((i) => i.label === name).click(); }, label);
+  const windows = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => w.isVisible()));
+  const close = () => app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0].close(); });
+  await settings();
+  await page.getByText('Keep running in the tray').click();
+  await page.keyboard.press('Escape');
+
+  // Closing hides at once and comes straight back.
+  await close();
+  assert.deepEqual(await windows(), [false]);
+  await choose('Open Drift Mail');
+  assert.deepEqual(await windows(), [true]);
+
+  // An open message being written keeps the window alive.
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Compose' }).click();
+  await page.locator('.composer textarea').fill('Not lost');
+  await close();
+  await wait(33000);
+  assert.deepEqual(await windows(), [false], 'kept while writing');
+  await choose('Open Drift Mail');
+  assert.equal(await page.locator('.composer textarea').inputValue(), 'Not lost');
+  await page.getByRole('button', { name: 'Discard' }).click();
+  await page.locator('.composer').waitFor({ state: 'detached' });
+
+  // Left alone, the window is released, and mail still arrives.
+  await close();
+  await wait(33000);
+  assert.deepEqual(await windows(), []);
+  await wait(6000);
+  const pids = await app.evaluate(({ app: a }) => a.getAppMetrics().map((p) => p.pid));
+  const bytes = execFileSync('powershell', ['-NoProfile', '-Command', `(Get-CimInstance Win32_PerfRawData_PerfProc_Process -Filter "${pids.map((p) => `IDProcess=${p}`).join(' OR ')}" | Measure-Object WorkingSetPrivate -Sum).Sum`]);
+  console.log(`In the tray: ${Math.round(Number(bytes) / 1048576)} MB`);
+  await server.deliver({ from, to: 'me@example.test', subject: 'While away', text: 'Hi', date: new Date() });
+  await wait(1500);
+  const [again] = await Promise.all([app.waitForEvent('window'), choose('New message')]);
+  page = again;
+  page.on('pageerror', (e) => problems.push(e.message));
+  await page.locator('.composer textarea').waitFor();
+  await page.locator('.row').filter({ hasText: 'While away' }).waitFor();
+  assert.deepEqual(problems, []);
+  await Promise.all([app.waitForEvent('close'), app.evaluate(() => { setTimeout(() => globalThis.trayItems.at(-1).click(), 50); })]);
+  app = null;
+  console.log('Option checks passed.');
+} catch (err) {
+  console.error(err, problems);
+  await app?.windows()[0]?.screenshot({ path: 'shots/failure.png' }).catch(() => {});
+  process.exitCode = 1;
+} finally {
+  await app?.evaluate(({ app: a }) => a.exit()).catch(() => {});
+  server.close?.();
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+}
+process.exit();

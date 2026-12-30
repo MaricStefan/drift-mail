@@ -168,3 +168,23 @@ test('handles many messages at once, across several commands', async (t) => {
   await box.destroy({ path, uids: (await box.all({})).uids });
   assert.equal((await box.all({})).uids.length, 0);
 });
+
+test('lets go of large opened messages, and reads them again when needed', async (t) => {
+  const from = { name: 'Ana', address: 'ana@example.test' };
+  const big = Array.from({ length: 6 }, (_, i) => ({ from, to: 'me@example.test', subject: `Big ${i}`, text: 'x', attachments: [{ filename: `${i}.bin`, content: Buffer.alloc(5_000_000, i + 1) }], date: new Date(2026, 0, i + 1) }));
+  const { box } = await setup(t, big);
+  const { items } = await box.list({});
+  assert.equal(items.length, 6);
+  const held = [];
+  for (const item of items) {
+    await box.read(item);
+    const { content } = await box.attachment(item, 0);
+    held.push(new WeakRef(content));
+    // The latest message answers from memory.
+    assert.equal((await box.attachment(item, 0)).content, content);
+  }
+  const again = (await box.attachment(items[0], 0)).content;
+  assert.notEqual(again, held[0].deref());
+  assert.equal(again.length, 5_000_000);
+  assert.equal(again[0], Number(items[0].subject.split(' ')[1]) + 1);
+});

@@ -107,6 +107,7 @@ try {
   await page.locator('.composer [name=subject]').fill('Half a thought');
   await page.keyboard.press('Escape');
   await page.getByText('Draft saved').waitFor();
+  await page.locator('.composer').waitFor({ state: 'detached' }); // the closed one fades out first
   await page.getByRole('button', { name: 'Drafts' }).click();
   await page.locator('.row').filter({ hasText: 'Half a thought' }).locator('.open').click();
   assert.equal(await page.locator('.composer [name=subject]').inputValue(), 'Half a thought');
@@ -238,7 +239,10 @@ try {
   await page.getByText('Sending', { exact: true }).waitFor();
   await page.waitForFunction(() => document.querySelector('.pill').textContent.includes('Sent'), null, { timeout: 12000 });
   const { raw } = demo.home.received.at(-1);
-  assert.doesNotMatch(raw, /Tajna|Moj ključ|Evo/);
+  // Random ciphertext can spell a short word by chance, so look only at what is readable around it.
+  const readable = raw.replace(/-----BEGIN PGP MESSAGE-----[A-Za-z0-9+/=\s]*-----END PGP MESSAGE-----/, '');
+  assert.notEqual(readable, raw);
+  assert.doesNotMatch(readable, /Tajna|Moj ključ|Evo/);
   const opened = await ana.open(Buffer.from(raw, 'latin1'));
   assert.match(opened.entity.toString(), /Tajna poruka/);
   assert.equal(opened.signature.state, 'unknown');
@@ -264,7 +268,7 @@ try {
   await page.getByRole('button', { name: 'Discard' }).click();
 
   for (const scene of ['Dawn', 'Day', 'Night', 'Dusk']) {
-    if (!(await page.locator('.popover').count())) await page.getByRole('button', { name: 'Settings' }).click();
+    if (!(await page.locator('.sheet').count())) await page.getByRole('button', { name: 'Settings' }).click();
     await page.getByRole('button', { name: scene, exact: true }).click();
     await pause(page, 1300);
     await shot(`10-${scene.toLowerCase()}`);

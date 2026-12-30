@@ -1,5 +1,6 @@
 // OpenPGP for mail: keys, PGP/MIME (RFC 3156) and inline armor. No Electron imports.
-import * as openpgp from 'openpgp';
+// Loaded on first use: most mail is not encrypted, and the library is large.
+const library = () => import('openpgp');
 
 const HASHES = { 1: 'md5', 2: 'sha1', 3: 'ripemd160', 8: 'sha256', 9: 'sha384', 10: 'sha512', 11: 'sha224', 12: 'sha3-256', 14: 'sha3-512' };
 const lower = (s) => String(s ?? '').toLowerCase();
@@ -76,8 +77,8 @@ export class Keyring {
       const key = await reader({ armoredKey });
       return { key, addresses: await addressesOf(key) };
     }));
-    this.#own = await read(own, openpgp.readPrivateKey);
-    this.#contacts = await read(contacts, openpgp.readKey);
+    this.#own = own.length ? await read(own, (await library()).readPrivateKey) : [];
+    this.#contacts = contacts.length ? await read(contacts, (await library()).readKey) : [];
   }
 
   #store(own, contacts) {
@@ -117,7 +118,7 @@ export class Keyring {
   async create({ name, email }) {
     if (this.#ownFor(email)) throw new Error('This account already has a key.');
     // The Legacy curve is the form every current OpenPGP program can read.
-    const { privateKey } = await openpgp.generateKey({ type: 'ecc', curve: 'curve25519Legacy', userIDs: [{ name: name || undefined, email }], format: 'object' });
+    const { privateKey } = await (await library()).generateKey({ type: 'ecc', curve: 'curve25519Legacy', userIDs: [{ name: name || undefined, email }], format: 'object' });
     const entry = { key: privateKey, addresses: await addressesOf(privateKey) };
     this.#store([entry, ...this.#own], this.#contacts);
     return describe(entry);
@@ -131,7 +132,7 @@ export class Keyring {
     const open = text.match(/-----BEGIN PGP PUBLIC KEY BLOCK-----[\s\S]*?-----END PGP PUBLIC KEY BLOCK-----/)?.[0];
     let keys;
     try {
-      keys = await openpgp.readKeys(secret || open ? { armoredKeys: secret ?? open } : { binaryKeys: new Uint8Array(input) });
+      keys = await (await library()).readKeys(secret || open ? { armoredKeys: secret ?? open } : { binaryKeys: new Uint8Array(input) });
     } catch {
       throw new Error('That file does not contain an OpenPGP key.');
     }
@@ -151,7 +152,7 @@ export class Keyring {
     const { key, accounts } = this.#waiting;
     let open;
     try {
-      open = await openpgp.decryptKey({ privateKey: key, passphrase });
+      open = await (await library()).decryptKey({ privateKey: key, passphrase });
     } catch {
       throw new Error('That passphrase does not open this key.');
     }
@@ -204,7 +205,7 @@ export class Keyring {
     const found = this.#own.find((k) => k.key.getFingerprint() === id);
     if (!found) throw new Error('That key is no longer saved.');
     if (String(passphrase).length < 8) throw new Error('Use a passphrase of at least 8 characters.');
-    return (await openpgp.encryptKey({ privateKey: found.key, passphrase })).armor();
+    return (await (await library()).encryptKey({ privateKey: found.key, passphrase })).armor();
   }
 
   /* ---------- Sending ---------- */
@@ -220,8 +221,8 @@ export class Keyring {
     const signer = this.#signer(from);
     const missing = await this.missing(to);
     if (missing.length) throw new Error(`No usable key for ${missing.join(', ')}. Import their public key, or turn off encryption.`);
-    const armored = await openpgp.encrypt({
-      message: await openpgp.createMessage({ binary: new Uint8Array(entity) }),
+    const armored = await (await library()).encrypt({
+      message: await (await library()).createMessage({ binary: new Uint8Array(entity) }),
       encryptionKeys: [signer.toPublic(), ...to.map((a) => this.#publicFor(a))],
       signingKeys: sign ? signer : undefined,
     });
@@ -236,7 +237,7 @@ export class Keyring {
   }
 
   async sign(entity, { from, boundary }) {
-    const signature = await openpgp.sign({ message: await openpgp.createMessage({ binary: new Uint8Array(entity) }), signingKeys: this.#signer(from), detached: true, format: 'object' });
+    const signature = await (await library()).sign({ message: await (await library()).createMessage({ binary: new Uint8Array(entity) }), signingKeys: this.#signer(from), detached: true, format: 'object' });
     const hash = HASHES[signature.packets[0].hashAlgorithm];
     return {
       type: `multipart/signed; micalg="pgp-${hash}"; protocol="application/pgp-signature";\r\n boundary="${boundary}"`,
@@ -279,7 +280,7 @@ export class Keyring {
   async #decrypt(armoredMessage) {
     let message;
     try {
-      message = await openpgp.readMessage({ armoredMessage });
+      message = await (await library()).readMessage({ armoredMessage });
     } catch {
       throw new Error('The encrypted part of this message is damaged.');
     }
@@ -287,7 +288,7 @@ export class Keyring {
     const mine = this.#own.filter((k) => wanted.some((id) => id.isWildcard() || k.key.getKeys(id).length));
     if (!mine.length) throw new Error('This message is encrypted for a key that is not on this computer. If you have the key, import it in Settings, under Encryption keys.');
     try {
-      return await openpgp.decrypt({ message, decryptionKeys: mine.map((k) => k.key), verificationKeys: this.#verifiers, format: 'binary' });
+      return await (await library()).decrypt({ message, decryptionKeys: mine.map((k) => k.key), verificationKeys: this.#verifiers, format: 'binary' });
     } catch {
       // OpenPGP.js also refuses messages without integrity protection, which blocks EFAIL-style tampering.
       throw new Error('This message could not be decrypted. It may have been damaged or altered on the way.');
@@ -324,8 +325,8 @@ export class Keyring {
       }
       if (/^-----BEGIN PGP SIGNED MESSAGE-----[\s\S]*-----END PGP SIGNATURE-----$/.test(text)) {
         try {
-          const message = await openpgp.readCleartextMessage({ cleartextMessage: Buffer.from(text, 'latin1').toString('utf8') });
-          const { data, signatures } = await openpgp.verify({ message, verificationKeys: this.#verifiers });
+          const message = await (await library()).readCleartextMessage({ cleartextMessage: Buffer.from(text, 'latin1').toString('utf8') });
+          const { data, signatures } = await (await library()).verify({ message, verificationKeys: this.#verifiers });
           return { encrypted: false, signature: await this.#judge(signatures), entity: Buffer.from(`Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n${data}`) };
         } catch {
           return { encrypted: false, signature: { state: 'bad', addresses: [] }, entity: null };
@@ -350,9 +351,9 @@ export class Keyring {
 
   async #check(signed, armoredSignature) {
     try {
-      const signature = await openpgp.readSignature({ armoredSignature });
+      const signature = await (await library()).readSignature({ armoredSignature });
       const canonical = Buffer.from(signed.replace(/\r?\n/g, '\r\n'), 'latin1');
-      const { signatures } = await openpgp.verify({ message: await openpgp.createMessage({ binary: new Uint8Array(canonical) }), signature, verificationKeys: this.#verifiers });
+      const { signatures } = await (await library()).verify({ message: await (await library()).createMessage({ binary: new Uint8Array(canonical) }), signature, verificationKeys: this.#verifiers });
       return (await this.#judge(signatures)) ?? { state: 'bad', addresses: [] };
     } catch {
       return { state: 'bad', addresses: [] };

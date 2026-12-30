@@ -1,4 +1,5 @@
-import { app, BrowserWindow, Notification, Menu, dialog, ipcMain, net, protocol, session, shell } from 'electron';
+import './lean.js';
+import { app, BrowserWindow, Notification, Menu, Tray, dialog, ipcMain, net, protocol, session, shell } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { readFile, stat, writeFile } from 'node:fs/promises';
 import { basename, join, normalize, sep } from 'node:path';
@@ -20,6 +21,7 @@ const ROOTS = { app: RENDERER, viewer: folder('../viewer/'), pdfjs: folder('../.
 const VIEWER_POLICY = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' blob: data:; base-uri 'none'; form-action 'none'; frame-ancestors drift://app";
 const TYPES = { html: 'text/html', css: 'text/css', js: 'text/javascript', mjs: 'text/javascript', wasm: 'application/wasm', svg: 'image/svg+xml' };
 const UNDO_MS = 6000;
+const RELEASE_MS = 30_000;
 const MAX_ATTACHMENTS = 25 * 1024 * 1024;
 
 // The demo and the UI test run against a throwaway profile and a local server.
@@ -33,6 +35,10 @@ let win = null;
 let store = null;
 let keyring = null;
 let updates = null;
+let tray = null;
+let quitting = false;
+let waiting = null; // an event for a window that is still opening
+let release = 0;
 const accounts = new Map();
 const files = new Map(); // attachment id -> { filename, path | content, size }
 const outbox = new Map(); // send id -> { timer, run }
@@ -54,14 +60,13 @@ function start(account, password) {
     const unseen = items.filter((i) => !i.seen);
     if (!unseen.length || !store.settings.notifications || win?.isFocused()) return;
     const [first] = unseen;
+    const details = store.settings.notifyDetails;
     const note = new Notification({
-      title: unseen.length > 1 ? `${unseen.length} new messages` : first.from.name || first.from.address,
-      body: unseen.length > 1 ? account.email : first.encrypted ? 'Encrypted message' : first.subject || 'No subject',
+      title: unseen.length > 1 ? `${unseen.length} new messages` : details ? first.from.name || first.from.address : 'New message',
+      body: unseen.length > 1 || !details ? account.email : first.encrypted ? 'Encrypted message' : first.subject || 'No subject',
     });
     note.on('click', () => {
-      win?.show();
-      win?.focus();
-      emit('open', first);
+      showWindow('open', first);
     });
     note.show();
   });
@@ -122,6 +127,7 @@ async function saveText(name, text) {
 
 const api = {
   boot: () => ({
+    waiting: takeWaiting(),
     accounts: [...accounts.values()].map((b) => publicAccount(b.account)),
     settings: store.settings,
     version: app.getVersion(),
@@ -178,6 +184,8 @@ const api = {
         if (draft.original && draft.mode !== 'forward') await get(draft.original.accountId).setFlag(draft.original, 'answered', true).catch(() => {});
         if (draft.draftRef) await get(draft.draftRef.accountId).destroy(draft.draftRef).catch(() => {});
       } catch (err) {
+        // The unsent message is still in the hidden window, so bring that back.
+        if (win && !win.isVisible()) showWindow();
         emit('send-failed', { id, message: friendly(err, box.account).message });
         throw err;
       } finally {
@@ -286,6 +294,8 @@ const api = {
   setSetting(key, value) {
     store.set(key, value);
     if (key === 'updates') updates.enable(value);
+    if (key === 'tray') drawTray();
+    if (key === 'appSize') win?.webContents.setZoomFactor(appSize());
   },
 
   checkUpdate: () => updates.check(),
@@ -297,7 +307,10 @@ const api = {
     if (results.some((r) => r.status === 'rejected')) throw new Error('A message could not be sent, so Drift did not restart.');
     updates.install();
   },
-  badge: (count) => { win?.setTitle(count ? `Drift Mail (${count})` : 'Drift Mail'); },
+  badge: (count) => {
+    tray?.setToolTip(count ? `Drift Mail, ${count} unread` : 'Drift Mail');
+    win?.setTitle(count ? `Drift Mail (${count})` : 'Drift Mail');
+  },
 };
 
 ipcMain.handle('mail', async (event, method, args) => {
@@ -318,6 +331,57 @@ function openOutside(url) {
   else if (/^mailto:/i.test(url)) emit('mailto', url);
 }
 
+const appSize = () => Math.min(1.5, Math.max(1, Number(store.settings.appSize) || 1));
+
+function takeWaiting() {
+  const event = waiting;
+  waiting = null;
+  return event;
+}
+
+/** Brings the window up, opening it again if it was released, and passes an event on to it. */
+function showWindow(name, data) {
+  clearTimeout(release);
+  if (win) {
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+    if (name) emit(name, data);
+  } else {
+    waiting = name ? [name, data] : null;
+    createWindow();
+  }
+}
+
+function drawTray() {
+  if (!store.settings.tray) {
+    tray?.destroy();
+    tray = null;
+    return;
+  }
+  if (tray) return;
+  tray = new Tray(join(RENDERER, 'icon.ico'));
+  tray.setToolTip('Drift Mail');
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: 'Open Drift Mail', click: () => showWindow() },
+    { label: 'New message', click: () => showWindow('compose') },
+    { type: 'separator' },
+    { label: 'Quit', click: () => app.quit() },
+  ]));
+  tray.on('click', () => showWindow());
+}
+
+/** Once hidden for a while, the window is closed for real, which frees most of the memory. */
+async function releaseWindow() {
+  const hidden = win;
+  if (!hidden || hidden.isVisible()) return;
+  // Not while a message is being written or sent, or an account is being added.
+  const busy = outbox.size || (await hidden.webContents.executeJavaScript("Boolean(document.querySelector('.composer, .sheet'))").catch(() => false));
+  if (hidden.isDestroyed() || hidden.isVisible()) return;
+  if (busy) release = setTimeout(releaseWindow, RELEASE_MS);
+  else hidden.destroy();
+}
+
 function createWindow() {
   win = new BrowserWindow({
     width: 1280,
@@ -330,11 +394,25 @@ function createWindow() {
     icon: join(RENDERER, 'icon.ico'),
     titleBarStyle: 'hidden',
     titleBarOverlay: { color: '#00000000', symbolColor: '#ffffff', height: 40 },
-    webPreferences: { preload: fileURLToPath(new URL('./preload.cjs', import.meta.url)), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: true },
+    webPreferences: { preload: fileURLToPath(new URL('./preload.cjs', import.meta.url)), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: true, zoomFactor: appSize() },
   });
   win.once('ready-to-show', () => win.show());
   win.on('page-title-updated', (e) => e.preventDefault());
-  win.on('closed', () => { win = null; });
+  const mine = win;
+  win.on('close', (e) => {
+    if (quitting || !tray) return;
+    e.preventDefault();
+    mine.hide();
+    clearTimeout(release);
+    release = setTimeout(releaseWindow, RELEASE_MS);
+    if (store.settings.trayTold) return;
+    store.set('trayTold', true);
+    const note = new Notification({ title: 'Drift is still running', body: 'Find it next to the clock. Right-click it there to quit.' });
+    note.on('click', () => showWindow());
+    note.show();
+  });
+  win.on('session-end', () => { quitting = true; });
+  win.on('closed', () => { if (win === mine) win = null; });
   const { webContents } = win;
   webContents.setWindowOpenHandler(({ url }) => {
     openOutside(url);
@@ -350,8 +428,7 @@ if (!demo && !app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on('second-instance', () => {
-    if (win?.isMinimized()) win.restore();
-    win?.focus();
+    if (store) showWindow();
   });
 
   app.whenReady().then(async () => {
@@ -380,6 +457,7 @@ if (!demo && !app.requestSingleInstanceLock()) {
       keyTrouble = true;
     }
     updates = new Updates({ enabled: store.settings.updates, onready: (version) => emit('update-ready', version) });
+    drawTray();
     createWindow();
     if (keyTrouble) dialog.showErrorBox('Drift Mail', 'Your saved OpenPGP keys could not be read under this Windows user. They were left untouched.');
     for (const account of store.accounts) {
@@ -395,6 +473,7 @@ if (!demo && !app.requestSingleInstanceLock()) {
 
   let flushed = false;
   app.on('before-quit', (e) => {
+    quitting = true;
     if (flushed || !outbox.size) return;
     // Messages still in their undo window go out before the app closes.
     e.preventDefault();
@@ -405,5 +484,5 @@ if (!demo && !app.requestSingleInstanceLock()) {
       app.quit();
     });
   });
-  app.on('window-all-closed', () => app.quit());
+  app.on('window-all-closed', () => { if (!tray || quitting) app.quit(); });
 }
