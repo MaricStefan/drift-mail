@@ -28,7 +28,7 @@ Open the `.dmg` and drag Drift Mail to Applications. The app is not signed with 
 
 Closing the window keeps Drift in the Dock, checking for mail. Quit it with `⌘Q`. Accounts and keys are in `~/Library/Application Support/Drift Mail`.
 
-To include Google sign-in in builds made by GitHub, save the contents of `src/main/google.json` as a repository secret named `GOOGLE_CLIENT_JSON`. Without it the build works, but has no Google sign-in and must not be released.
+To include Google sign-in in builds made by GitHub, save the contents of `src/main/google.json` as a repository secret named `MY_SECRET`. Without it the build works, but has no Google sign-in and must not be released.
 
 ## Signing in
 

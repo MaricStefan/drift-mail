@@ -114,6 +114,25 @@ try {
   await page.getByRole('button', { name: 'Discard' }).click();
   await page.getByText('No unfinished messages.').waitFor();
 
+  // An empty folder says so even while the folder shown before it is still loading.
+  await app.evaluate(({ ipcMain }) => {
+    const handle = ipcMain._invokeHandlers.get('mail');
+    globalThis.held = 0;
+    globalThis.letGo = new Promise((r) => { globalThis.release = r; });
+    ipcMain.removeHandler('mail');
+    ipcMain.handle('mail', async (event, method, args) => {
+      if (method === 'list' && args[1].role === 'inbox') {
+        globalThis.held += 1;
+        await globalThis.letGo;
+      }
+      return handle(event, method, args);
+    });
+  });
+  await page.getByRole('button', { name: 'Inbox' }).click();
+  await page.getByRole('button', { name: 'Drafts' }).click();
+  await page.getByText('No unfinished messages.').waitFor({ timeout: 10000 });
+  assert.ok(await app.evaluate(() => { globalThis.release(); return globalThis.held; }) > 0);
+
   await page.getByRole('button', { name: 'Inbox' }).click();
   await page.getByText('Site plan').first().waitFor();
   await demo.home.deliver({ from: { name: 'Ana Ilić', address: 'ana@example.test' }, to: 'mila.novak@home.test', subject: 'Zaboravila sam', text: 'Ponesi kafu!' });
@@ -289,6 +308,7 @@ try {
 } catch (err) {
   await app?.windows()[0]?.screenshot({ path: 'shots/failure.png' }).catch(() => {});
   console.error(err, problems);
+  console.error(await app?.windows()[0]?.locator('.island.list, .pill').allInnerTexts().catch(() => {}));
   process.exitCode = 1;
 } finally {
   await app?.close().catch(() => {});

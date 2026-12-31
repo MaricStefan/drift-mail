@@ -49,11 +49,11 @@ jobs:
             fi
           done
           exit $failed
-      # The client file for Google sign-in is kept as a repository secret. Without it, this is only a test build.
+      # The client file for Google sign-in is kept as the repository secret MY_SECRET. Without it, this is only a test build.
       - name: Build the installer
         if: ${{ !cancelled() }}
         env:
-          GOOGLE_CLIENT_JSON: ${{ secrets.GOOGLE_CLIENT_JSON }}
+          GOOGLE_CLIENT_JSON: ${{ secrets.MY_SECRET }}
           DRIFT_TEST_BUILD: '1'
         run: |
           if [ -n "$GOOGLE_CLIENT_JSON" ]; then printf '%s' "$GOOGLE_CLIENT_JSON" > src/main/google.json; fi

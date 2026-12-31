@@ -332,7 +332,8 @@ function drawList({ entrance = false, quiet = false } = {}) {
   }
   if (entrance) stagger(fresh, 0, 32);
   else if (!quiet) for (const row of fresh) animate(row, [{ height: 0, opacity: 0, scale: 0.9 }, { height: `${rowHeight()}px`, opacity: 1, scale: 1 }], 'bouncy');
-  note.hidden = items.length > 0 || state.loading > 1;
+  // Only this folder's own first load hides the note; another folder may still be loading behind it.
+  note.hidden = items.length > 0 || Boolean(list.querySelector('.ghost'));
   note.textContent = state.query ? `No messages match “${state.query}”.` : (shownAccounts().some((a) => state.offline.has(a.id)) ? 'Your mail can’t be reached right now.' : EMPTY[state.folder.role]) ?? 'This folder is empty.';
   placeMarker(items);
   drawPicked();
