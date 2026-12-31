@@ -62,7 +62,10 @@ jobs:
           cat dist/latest-mac.yml
       - name: Check the installer
         if: ${{ !cancelled() }}
+        timeout-minutes: 6
         run: |
+          # The tests above saved a key under the same name from another copy of the app, which macOS would ask about.
+          security delete-generic-password -s 'Drift Mail Safe Storage' > /dev/null 2>&1 || true
           if npm run test:mac > mac.log 2>&1; then
             cat mac.log
             echo "::notice title=installer::$(tail -n 3 mac.log | tr '\n' ' ') $(du -h dist/*.dmg | cut -f1)"
@@ -72,13 +75,13 @@ jobs:
             exit 1
           fi
       - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
+        if: ${{ always() }}
         with:
           name: screenshots-${{ matrix.chip }}
           path: shots/
           retention-days: 7
       - uses: actions/upload-artifact@v7
-        if: ${{ matrix.chip == 'apple' }}
+        if: ${{ always() && matrix.chip == 'apple' }}
         with:
           name: mac-installer
           path: |

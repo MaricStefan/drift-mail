@@ -552,7 +552,8 @@ if (!demo && !app.requestSingleInstanceLock()) {
       const root = library ? ROOTS.pdfjs : Object.hasOwn(ROOTS, host) && host !== 'pdfjs' ? ROOTS[host] : null;
       const file = root && normalize(join(root, decodeURIComponent(library ? pathname.slice(6) : pathname)));
       if (!root || !file.startsWith(normalize(root).replace(/[\\/]?$/, sep))) return new Response('Not found', { status: 404 });
-      const found = await net.fetch(pathToFileURL(file).href);
+      const found = await net.fetch(pathToFileURL(file).href).catch(() => null);
+      if (!found) return new Response('Not found', { status: 404 });
       if (host === 'app') return found;
       const type = TYPES[file.split('.').pop()] ?? 'application/octet-stream';
       return new Response(found.body, { status: found.status, headers: { 'content-type': type, 'content-security-policy': VIEWER_POLICY, 'x-content-type-options': 'nosniff' } });

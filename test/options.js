@@ -72,6 +72,9 @@ try {
   assert.equal(await row('Last one').evaluate((el) => el.classList.contains('unseen')), true);
   await page.getByRole('button', { name: 'Mark read' }).click();
   await page.waitForFunction(() => ![...document.querySelectorAll('.row.unseen')].some((r) => r.textContent.includes('Last one')));
+  // On a small screen the list is hidden while an email is open.
+  await page.keyboard.press('Escape');
+  await page.locator('.reader').waitFor({ state: 'detached' });
   assert.equal(await row('Last one').evaluate((el) => el.offsetHeight), 62);
   assert.ok(Math.abs((await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.getZoomFactor())) - 1.15) < 0.01);
   // Without the tray, closing the window quits. On a Mac it hides, and a click on the Dock icon brings it back.
