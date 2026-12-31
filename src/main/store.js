@@ -1,4 +1,4 @@
-// Accounts and settings on disk. Passwords are encrypted by the OS (DPAPI on Windows).
+// Accounts and settings on disk. Passwords are encrypted by the OS (DPAPI on Windows, a Keychain key on macOS).
 import { readFileSync, writeFileSync, renameSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { safeStorage } from 'electron';
@@ -42,13 +42,13 @@ export class Store {
   }
 
   addAccount(account, password) {
-    if (!safeStorage.isEncryptionAvailable()) throw new Error('Windows could not encrypt the password, so the account was not saved.');
+    if (!safeStorage.isEncryptionAvailable()) throw new Error('This computer could not encrypt the password, so the account was not saved.');
     this.#data.accounts.push({ ...account, secret: safeStorage.encryptString(password).toString('base64') });
     this.#save();
   }
 
   updateAccount(account, password) {
-    if (!safeStorage.isEncryptionAvailable()) throw new Error('Windows could not encrypt the sign-in, so it was not saved.');
+    if (!safeStorage.isEncryptionAvailable()) throw new Error('This computer could not encrypt the sign-in, so it was not saved.');
     this.#data.accounts = this.#data.accounts.map((a) => (a.id === account.id ? { ...account, secret: safeStorage.encryptString(password).toString('base64') } : a));
     this.#save();
   }
@@ -64,7 +64,7 @@ export class Store {
   }
 
   saveKeys({ own, contacts }) {
-    if (own.length && !safeStorage.isEncryptionAvailable()) throw new Error('Windows could not encrypt the private key, so it was not saved.');
+    if (own.length && !safeStorage.isEncryptionAvailable()) throw new Error('This computer could not encrypt the private key, so it was not saved.');
     this.#data.keys = { own: own.map((k) => safeStorage.encryptString(k).toString('base64')), contacts };
     this.#save();
   }

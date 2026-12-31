@@ -1,6 +1,6 @@
 # Drift Mail
 
-A Windows email client with floating glass islands, a dock and spring motion. Works with Gmail, iCloud, Yahoo, AOL, Fastmail and any mailbox that offers IMAP and SMTP.
+An email client for Windows, and in testing for macOS, with floating glass islands, a dock and spring motion. Works with Gmail, iCloud, Yahoo, AOL, Fastmail and any mailbox that offers IMAP and SMTP.
 
 ```
 npm install
@@ -10,6 +10,8 @@ npm test          # mail engine tests
 npm run test:ui   # drives the app and saves screenshots to shots/
 npm run test:update # installs and updates a separate test app (Windows)
 npm run installer # builds dist/Drift-Mail-Setup-<version>.exe
+npm run installer:mac # on a Mac: builds dist/Drift-Mail-<version>.dmg
+npm run test:mac  # on a Mac: checks that installer
 ```
 
 ## Installing
@@ -18,13 +20,23 @@ Run `Drift-Mail-Setup-<version>.exe`. It installs for the current user without a
 
 Drift updates itself from this repository's releases: it downloads new versions in the background and installs them when you click Restart or close the app. Turn this off under Settings, Update automatically. Remove Drift under Windows Settings, Apps. Updating and removing both keep your accounts and keys in `%APPDATA%/Drift Mail`; delete that folder too if you want them gone, after backing up any OpenPGP keys.
 
+### macOS (in testing)
+
+There is no release for macOS yet. Every push to the `macos` branch is tested on GitHub's Macs, and the run under Actions has the installer attached. One `.dmg` works on Apple and Intel Macs.
+
+Open the `.dmg` and drag Drift Mail to Applications. The app is not signed with a paid Apple certificate, so macOS blocks it the first time: open System Settings, Privacy & Security, scroll down and choose Open Anyway. For the same reason it cannot update itself; it tells you about a new version and opens the download page. After a new version, macOS may ask whether Drift may use its key in your Keychain. Choose Always Allow.
+
+Closing the window keeps Drift in the Dock, checking for mail. Quit it with `⌘Q`. Accounts and keys are in `~/Library/Application Support/Drift Mail`.
+
+To include Google sign-in in builds made by GitHub, save the contents of `src/main/google.json` as a repository secret named `GOOGLE_CLIENT_JSON`. Without it the build works, but has no Google sign-in and must not be released.
+
 ## Signing in
 
 Gmail signs in through Google's own page in your browser, so Drift never sees your password. iCloud, Yahoo, AOL and Fastmail need an **app password**; the sign-in form links to the right page. Outlook.com and Microsoft 365 only accept OAuth sign-in, which is not built yet.
 
 ## Privacy
 
-- Passwords are encrypted with Windows DPAPI in `%APPDATA%/Drift Mail/drift.json`. Mail is not cached on disk, except the text of an unsent message, kept until it is sent, saved or discarded.
+- Passwords are encrypted with Windows DPAPI in `%APPDATA%/Drift Mail/drift.json` (on macOS, with a key kept in the Keychain). Mail is not cached on disk, except the text of an unsent message, kept until it is sent, saved or discarded.
 - PDFs, pictures and text files open inside the app, without saving them first. They are shown by [PDF.js](https://mozilla.github.io/pdf.js/) and the browser engine in an isolated frame that cannot reach your mail or the internet. Scripts inside PDFs never run, and links ask before they open. Other files, such as Word documents, can be saved.
 - Easy to read: make emails larger with the A buttons, `Ctrl` and `+` or `-`, or `Ctrl` and the mouse wheel. Settings can enlarge the whole app and show emails on a dark background.
 - Your background: painted scenes that follow the time of day, plain colors, gradients of up to three colors you pick, or your own picture.
@@ -45,7 +57,7 @@ Drift speaks OpenPGP (PGP/MIME), so it works with Thunderbird, GnuPG and others.
 
 ## Shortcuts
 
-`J`/`K` move, `C` compose, `R` reply, `A` reply all, `F` forward, `E` archive, `Del` delete, `U` mark unread, `/` search, `X` select, `Ctrl+A` select all loaded, `Shift`/`Ctrl`+click select several, `Esc` clear or close, `Ctrl+Enter` send.
+`J`/`K` move, `C` compose, `R` reply, `A` reply all, `F` forward, `E` archive, `Del` delete, `U` mark unread, `/` search, `X` select, `Ctrl+A` select all loaded, `Shift`/`Ctrl`+click select several, `Esc` clear or close, `Ctrl+Enter` send. On a Mac, use `⌘` instead of `Ctrl`; `⌘N` writes a message and `⌘,` opens Settings.
 
 ## Releasing an update
 

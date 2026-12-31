@@ -15,7 +15,7 @@ function server(prefix, title, port) {
     h('input', { name: `${prefix}Host`, 'aria-label': `${title} name`, required: true, spellcheck: 'false' }),
     h('input', { name: `${prefix}Port`, 'aria-label': `${title} port`, required: true, inputmode: 'numeric', value: String(port) }),
     h('select', { name: `${prefix}Security`, 'aria-label': `${title} security` },
-      h('option', { value: 'tls' }, 'SSL/TLS'), h('option', { value: 'starttls' }, 'STARTTLS'), h('option', { value: 'none' }, 'None (this PC only)')));
+      h('option', { value: 'tls' }, 'SSL/TLS'), h('option', { value: 'starttls' }, 'STARTTLS'), h('option', { value: 'none' }, 'None (this computer only)')));
 }
 
 export function openSheet({ providers, source, first, onadded }) {

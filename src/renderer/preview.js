@@ -1,4 +1,4 @@
-import { h, icon, iconButton } from './dom.js';
+import { CTRL, h, icon, iconButton } from './dom.js';
 import { modal } from './modal.js';
 
 const VIEWER = 'drift://viewer';
@@ -91,9 +91,9 @@ export function preview({ files, at, source, load, save }) {
     h('header', {}, glyph, h('div', { class: 'preview-name' }, name, note),
       files.length > 1 ? iconButton('chevron-left', 'Previous file', () => go(-1)) : null,
       files.length > 1 ? iconButton('chevron-left', 'Next file', () => go(1), { class: 'flip' }) : null,
-      iconButton('zoom-out', 'Zoom out (Ctrl -)', () => post({ type: 'zoom', by: -1 })),
-      iconButton('scan', 'Fit (Ctrl 0)', () => post({ type: 'zoom', by: 0 })),
-      iconButton('zoom-in', 'Zoom in (Ctrl +)', () => post({ type: 'zoom', by: 1 })),
+      iconButton('zoom-out', `Zoom out (${CTRL} -)`, () => post({ type: 'zoom', by: -1 })),
+      iconButton('scan', `Fit (${CTRL} 0)`, () => post({ type: 'zoom', by: 0 })),
+      iconButton('zoom-in', `Zoom in (${CTRL} +)`, () => post({ type: 'zoom', by: 1 })),
       saver,
       iconButton('x', 'Close (Esc)', close)),
     stage, ask);

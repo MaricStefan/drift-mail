@@ -13,7 +13,10 @@
     "test:ui": "node test/ui.js && node test/preview.js && node test/options.js && node test/background.js && node test/google.js",
     "preinstaller": "node scripts/check-google.js",
     "installer": "electron-builder --win nsis --x64 --publish never",
-    "test:update": "node test/update.js"
+    "test:update": "node test/update.js",
+    "preinstaller:mac": "node scripts/check-google.js",
+    "installer:mac": "electron-builder --mac dmg --universal --publish never",
+    "test:mac": "node test/mac.js"
   },
   "dependencies": {
     "electron-updater": "^6.8.11",
@@ -54,6 +57,14 @@
     "win": {
       "icon": "src/renderer/icon.ico",
       "target": "nsis"
+    },
+    "mac": {
+      "icon": "scripts/mac-icon.png",
+      "target": "dmg",
+      "category": "public.app-category.productivity",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "artifactName": "Drift-Mail-${version}.${ext}"
     },
     "nsis": {
       "oneClick": true,

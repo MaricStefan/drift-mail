@@ -1,4 +1,4 @@
-import { h, icon, iconButton } from './dom.js';
+import { CTRL, MAC, h, icon, iconButton } from './dom.js';
 import { modal } from './modal.js';
 import { SCENES } from './scene.js';
 import { COLORS, GRADIENTS, MAX_COLORS, colorsOf, fillOf, pictureUrl, preparePicture } from './backdrop.js';
@@ -98,18 +98,19 @@ export function openSettings({ settings, version, source, set, savePicture, onke
     h('header', {}, h('h2', {}, 'Settings'), iconButton('x', 'Close (Esc)', close)),
     section('Text size',
       choice('appSize', 'Whole app', 'Lists, buttons and menus', [[1, 'Normal'], [1.15, 'Large'], [1.3, 'Larger'], [1.5, 'Largest']]),
-      choice('textSize', 'Emails', 'Also Ctrl and + or - while reading', [[1, '100%'], [1.25, '125%'], [1.5, '150%'], [2, '200%']])),
+      choice('textSize', 'Emails', `Also ${CTRL} and + or - while reading`, [[1, '100%'], [1.25, '125%'], [1.5, '150%'], [2, '200%']])),
     section('Reading',
       choice('emails', 'Email background', 'Dark turns white emails dark', [['light', 'Light'], ['dark', 'Dark']]),
       choice('markRead', 'Mark as read', 'When you open an email', [['now', 'Right away'], ['delay', 'After 5 s'], ['never', 'Never']]),
       toggle('compact', 'Compact list', 'Fits more emails by hiding the preview line'),
       toggle('images', 'Always load remote images', 'Senders can see when you open their mail')),
     section('App',
-      toggle('tray', 'Keep running in the tray', 'Closing the window leaves Drift next to the clock, still checking for mail'),
-      choice('trayCount', 'Number on the tray icon', 'New ones count until you open or point at them', [['new', 'New'], ['unread', 'All unread'], ['off', 'None']]),
+      MAC ? toggle('tray', 'Show in the menu bar', 'Closing the window keeps Drift running either way')
+        : toggle('tray', 'Keep running in the tray', 'Closing the window leaves Drift next to the clock, still checking for mail'),
+      choice('trayCount', MAC ? 'Number on the Drift icon' : 'Number on the tray icon', 'New ones count until you open or point at them', [['new', 'New'], ['unread', 'All unread'], ['off', 'None']]),
       toggle('notifications', 'Notifications', 'When mail arrives and Drift is in the background'),
       toggle('notifyDetails', 'Show sender and subject', 'Turn off to keep notifications private'),
-      toggle('updates', 'Update automatically', 'Gets new versions from GitHub in the background')),
+      MAC ? toggle('updates', 'Look for new versions', 'Checks GitHub in the background') : toggle('updates', 'Update automatically', 'Gets new versions from GitHub in the background')),
     section('Background',
       h('h4', {}, 'Scenes'), group('Scenes', scenes),
       h('h4', {}, 'Colors'), group('Colors', ready(COLORS)),

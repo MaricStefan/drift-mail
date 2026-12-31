@@ -1,4 +1,4 @@
-// The icon next to the clock, with a red badge for new or unread emails.
+// The icon next to the clock, or in the menu bar on a Mac, with a red badge for new or unread emails.
 import { Menu, Tray, nativeImage } from 'electron';
 import { fileURLToPath } from 'node:url';
 import { COLUMNS, SIZES } from './tray-sprite.js';
@@ -11,7 +11,7 @@ export class TrayIcon {
   constructor({ onopen, menu }) {
     this.#tray = new Tray(this.#picture(0));
     this.#tray.setContextMenu(Menu.buildFromTemplate(menu));
-    this.#tray.on('click', onopen);
+    if (process.platform !== 'darwin') this.#tray.on('click', onopen); // there, a click opens the menu
   }
 
   /** kind is the word for the tooltip: 'new' or 'unread'. */

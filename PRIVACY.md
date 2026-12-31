@@ -7,7 +7,7 @@ Drift Mail is an email program that runs on your computer. There is no Drift Mai
 ## What Drift Mail uses
 
 - **Your email.** The app reads, sends, moves and deletes email directly between your computer and your mail provider, only to show it to you and do what you ask. Messages are not cached on disk, except the text of an unsent message, which is kept until you send, save or discard it, and files you choose to save or open.
-- **Your sign-in.** Passwords and Google permissions are stored on your computer, encrypted by Windows. They are sent only to your mail provider or Google.
+- **Your sign-in.** Passwords and Google permissions are stored on your computer, encrypted with a key kept by Windows or macOS. They are sent only to your mail provider or Google.
 - **Your settings.** Settings, encryption keys and a background picture you choose stay on your computer.
 
 ## Google accounts

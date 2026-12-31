@@ -27,6 +27,7 @@ const launch = async () => {
   await page.locator('.row').first().waitFor();
   return { app, page };
 };
+const MAC = process.platform === 'darwin';
 const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
 let app;
 try {
@@ -51,9 +52,9 @@ try {
   await open('Wide');
   const small = await inside.locator('td').evaluate((el) => el.getBoundingClientRect().height);
   await page.getByRole('button', { name: 'Larger text' }).click();
-  await page.keyboard.press('Control+=');
-  await page.keyboard.press('Control+=');
-  await page.keyboard.press('Control+=');
+  await page.keyboard.press('ControlOrMeta+=');
+  await page.keyboard.press('ControlOrMeta+=');
+  await page.keyboard.press('ControlOrMeta+=');
   await page.locator('.zoom').getByText('175%').waitFor();
   await wait(300);
   assert.ok((await inside.locator('td').evaluate((el) => el.getBoundingClientRect().height)) > small * 1.5);
@@ -73,8 +74,25 @@ try {
   await page.waitForFunction(() => ![...document.querySelectorAll('.row.unseen')].some((r) => r.textContent.includes('Last one')));
   assert.equal(await row('Last one').evaluate((el) => el.offsetHeight), 62);
   assert.ok(Math.abs((await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.getZoomFactor())) - 1.15) < 0.01);
-  // Without the tray, closing the window quits.
-  await Promise.all([app.waitForEvent('close'), app.evaluate(({ BrowserWindow }) => { setTimeout(() => BrowserWindow.getAllWindows()[0].close(), 50); })]);
+  // Without the tray, closing the window quits. On a Mac it hides, and a click on the Dock icon brings it back.
+  if (MAC) {
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());
+    assert.equal(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible()), false);
+    await app.evaluate(({ app: a }) => { a.emit('activate', {}, false); });
+    assert.equal(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible()), true);
+    const press = (menu, item) => app.evaluate(({ Menu }, [m, i]) => { Menu.getApplicationMenu().items.find((x) => x.label === m).submenu.items.find((x) => x.label === i).click(); }, [menu, item]);
+    await press('File', 'New Message');
+    await page.locator('.composer textarea').waitFor();
+    await page.getByRole('button', { name: 'Discard' }).click();
+    await page.locator('.composer').waitFor({ state: 'detached' });
+    await press(await app.evaluate(({ app: a }) => a.name), 'Settings…');
+    await page.getByText('Show in the menu bar').waitFor();
+    await page.keyboard.press('Escape');
+    assert.ok(await app.evaluate(({ Menu }) => Menu.getApplicationMenu().items.some((x) => x.role === 'editmenu')), 'copy and paste need the Edit menu');
+    await Promise.all([app.waitForEvent('close'), app.evaluate(({ app: a }) => { setTimeout(() => a.quit(), 50); })]);
+  } else {
+    await Promise.all([app.waitForEvent('close'), app.evaluate(({ BrowserWindow }) => { setTimeout(() => BrowserWindow.getAllWindows()[0].close(), 50); })]);
+  }
 
   ({ app, page } = await launch());
   await open('Wide');
@@ -92,7 +110,7 @@ try {
   const windows = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => w.isVisible()));
   const close = () => app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0].close(); });
   await settings();
-  await page.getByText('Keep running in the tray').click();
+  await page.getByText(MAC ? 'Show in the menu bar' : 'Keep running in the tray').click();
   await page.keyboard.press('Escape');
 
   // Closing hides at once and comes straight back.
@@ -119,7 +137,7 @@ try {
   assert.deepEqual(await windows(), []);
   await wait(6000);
   const pids = await app.evaluate(({ app: a }) => a.getAppMetrics().map((p) => p.pid));
-  const bytes = execFileSync('powershell', ['-NoProfile', '-Command', `(Get-CimInstance Win32_PerfRawData_PerfProc_Process -Filter "${pids.map((p) => `IDProcess=${p}`).join(' OR ')}" | Measure-Object WorkingSetPrivate -Sum).Sum`]);
+  const bytes = MAC ? 1024 * execFileSync('ps', ['-o', 'rss=', '-p', pids.join(',')]).toString().trim().split(/\s+/).reduce((sum, n) => sum + Number(n), 0) : execFileSync('powershell', ['-NoProfile', '-Command', `(Get-CimInstance Win32_PerfRawData_PerfProc_Process -Filter "${pids.map((p) => `IDProcess=${p}`).join(' OR ')}" | Measure-Object WorkingSetPrivate -Sum).Sum`]);
   console.log(`In the tray: ${Math.round(Number(bytes) / 1048576)} MB`);
   // New emails are counted on the icon, and reading them elsewhere takes them off again.
   const tip = () => app.evaluate(() => globalThis.tip);
@@ -128,6 +146,7 @@ try {
   await tipIs('Drift Mail, 1 new email');
   await server.deliver({ from, to: 'me@example.test', subject: 'Another', text: 'Hi', date: new Date() });
   await tipIs('Drift Mail, 2 new emails');
+  if (MAC) assert.equal(await app.evaluate(({ app: a }) => a.dock.getBadge()), '2');
   const pictures = await app.evaluate(() => globalThis.pictures.slice(-2));
   assert.ok(pictures.every((p) => p.length > 300) && pictures[0] !== pictures[1], 'each count has its own picture');
   const [again] = await Promise.all([app.waitForEvent('window'), choose('New message')]);

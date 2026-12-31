@@ -13,6 +13,7 @@ import { decodeText, viewable } from './preview.js';
 import { News } from './news.js';
 import { PROVIDERS, buildAccount } from './providers.js';
 import { Store } from './store.js';
+import { macMenu } from './mac.js';
 import { TrayIcon } from './tray.js';
 import { Updates } from './updates.js';
 
@@ -25,6 +26,7 @@ const VIEWER_POLICY = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval';
 const TYPES = { html: 'text/html', css: 'text/css', js: 'text/javascript', mjs: 'text/javascript', wasm: 'application/wasm', svg: 'image/svg+xml' };
 const UNDO_MS = 6000;
 const RELEASE_MS = 30_000;
+const MAC = process.platform === 'darwin';
 const MAX_ATTACHMENTS = 25 * 1024 * 1024;
 
 // The demo and the UI test run against a throwaway profile and a local server.
@@ -373,7 +375,8 @@ const api = {
     await writeFile(`${pictureFile()}.tmp`, data);
     await rename(`${pictureFile()}.tmp`, pictureFile());
   },
-  titleButtons: (dark) => win?.setTitleBarOverlay({ color: '#00000000', symbolColor: dark ? '#10213c' : '#ffffff', height: 40 }),
+  // macOS draws its own buttons, which show up on any background.
+  titleButtons: (dark) => MAC || win?.setTitleBarOverlay({ color: '#00000000', symbolColor: dark ? '#10213c' : '#ffffff', height: 40 }),
   setSetting(key, value) {
     store.set(key, value);
     if (key === 'updates') updates.enable(value);
@@ -387,6 +390,10 @@ const api = {
   /** The installer closes the app at once, so waiting mail has to leave first. */
   async installUpdate() {
     if (!updates.ready) throw new Error('No update is ready.');
+    if (updates.manual) {
+      await shell.openExternal(updates.page);
+      return;
+    }
     const results = await Promise.allSettled([...outbox.values()].map((o) => o.run()));
     if (results.some((r) => r.status === 'rejected')) throw new Error('A message could not be sent, so Drift did not restart.');
     updates.install();
@@ -454,8 +461,10 @@ function drawTray() {
 
 function drawBadge() {
   const { trayCount } = store.settings;
-  news.countUnread = Boolean(tray) && trayCount === 'unread';
-  tray?.show({ new: news.list.length, unread: news.unread }[trayCount] ?? 0, trayCount);
+  news.countUnread = (MAC || Boolean(tray)) && trayCount === 'unread';
+  const count = { new: news.list.length, unread: news.unread }[trayCount] ?? 0;
+  tray?.show(count, trayCount);
+  if (MAC) app.dock.setBadge(count ? String(count) : '');
 }
 news.on('change', () => {
   emit('news', news.list);
@@ -484,19 +493,26 @@ function createWindow() {
     backgroundColor: '#0b1a30',
     icon: join(RENDERER, 'icon.ico'),
     titleBarStyle: 'hidden',
-    titleBarOverlay: { color: '#00000000', symbolColor: '#ffffff', height: 40 },
+    ...(MAC ? { trafficLightPosition: { x: 20, y: 15 } } : { titleBarOverlay: { color: '#00000000', symbolColor: '#ffffff', height: 40 } }),
     webPreferences: { preload: fileURLToPath(new URL('./preload.cjs', import.meta.url)), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: true, zoomFactor: appSize() },
   });
   win.once('ready-to-show', () => win.show());
   win.on('page-title-updated', (e) => e.preventDefault());
   const mine = win;
   win.on('close', (e) => {
-    if (quitting || !tray) return;
+    // On a Mac, closing the window never quits: the app stays in the Dock.
+    if (quitting || (!tray && !MAC)) return;
     e.preventDefault();
+    if (mine.isFullScreen()) {
+      // Hiding a full-screen window would leave its empty black space behind.
+      mine.once('leave-full-screen', () => mine.close());
+      mine.setFullScreen(false);
+      return;
+    }
     mine.hide();
     clearTimeout(release);
     release = setTimeout(releaseWindow, RELEASE_MS);
-    if (store.settings.trayTold) return;
+    if (MAC || store.settings.trayTold) return;
     store.set('trayTold', true);
     const note = new Notification({ title: 'Drift is still running', body: 'Find it next to the clock. Right-click it there to quit.' });
     note.on('click', () => showWindow());
@@ -522,8 +538,13 @@ if (!demo && !app.requestSingleInstanceLock()) {
     if (store) showWindow();
   });
 
+  // A click on the Dock icon.
+  app.on('activate', (_e, visible) => {
+    if (!visible && store && updates) showWindow();
+  });
+
   app.whenReady().then(async () => {
-    Menu.setApplicationMenu(null);
+    Menu.setApplicationMenu(MAC ? macMenu(showWindow) : null);
     protocol.handle('drift', async (request) => {
       const { host, pathname } = new URL(request.url);
       if (host === 'app' && pathname === '/background.jpg') return net.fetch(pathToFileURL(pictureFile()).href).catch(() => new Response('Not found', { status: 404 }));
@@ -551,12 +572,12 @@ if (!demo && !app.requestSingleInstanceLock()) {
     updates = new Updates({ enabled: store.settings.updates, onready: (version) => emit('update-ready', version) });
     drawTray();
     createWindow();
-    if (keyTrouble) dialog.showErrorBox('Drift Mail', 'Your saved OpenPGP keys could not be read under this Windows user. They were left untouched.');
+    if (keyTrouble) dialog.showErrorBox('Drift Mail', 'Your saved OpenPGP keys could not be read under this user account. They were left untouched.');
     for (const account of store.accounts) {
       try {
         start(account, store.password(account.id));
       } catch {
-        // The saved password cannot be read under this Windows user any more.
+        // The saved password cannot be read under this user account any more.
         dialog.showErrorBox('Drift Mail', `The saved password for ${account.email} could not be read. Remove the account's entry and add it again.`);
       }
     }
@@ -576,5 +597,5 @@ if (!demo && !app.requestSingleInstanceLock()) {
       app.quit();
     });
   });
-  app.on('window-all-closed', () => { if (!tray || quitting) app.quit(); });
+  app.on('window-all-closed', () => { if ((!tray && !MAC) || quitting) app.quit(); });
 }

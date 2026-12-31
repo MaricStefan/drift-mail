@@ -1,4 +1,4 @@
-import { h, icon, iconButton, size } from './dom.js';
+import { MAC, h, icon, iconButton, size } from './dom.js';
 import { glass } from './glass.js';
 import { animate, growFrom, shrink, stagger } from './motion.js';
 
@@ -163,7 +163,7 @@ export async function openComposer(draft, hooks) {
     line('Subject', subject),
     text, chips, protection, error, suggestions,
     h('footer', { 'data-in': true },
-      h('button', { type: 'button', class: 'primary', title: 'Send (Ctrl+Enter)', onclick: send }, icon('send'), 'Send'),
+      h('button', { type: 'button', class: 'primary', title: MAC ? 'Send (⌘ Enter)' : 'Send (Ctrl+Enter)', onclick: send }, icon('send'), 'Send'),
       iconButton('paperclip', 'Attach files', () => attach(mail.pickFiles())),
       lock, pen,
       iconButton('trash-2', 'Discard', discard, { class: 'end' })));

@@ -113,7 +113,7 @@ try {
   await page.locator('.composer [name=to]').fill('ana@example.test');
   await page.locator('.composer [name=subject]').fill('With a token');
   await page.locator('.composer textarea').fill('Hi Ana');
-  await page.keyboard.press('Control+Enter');
+  await page.keyboard.press('ControlOrMeta+Enter');
   await page.getByText('Sent', { exact: true }).last().waitFor({ timeout: 15000 });
   assert.equal(mailbox.received.length, 1);
   // The same address cannot be added twice.
@@ -159,7 +159,7 @@ try {
   await page.locator('.composer textarea').fill('Second');
   await page.locator('.composer [name=subject]').fill('Second');
   token.accessToken = 'changed-once-more';
-  await page.keyboard.press('Control+Enter');
+  await page.keyboard.press('ControlOrMeta+Enter');
   await page.getByText('Sent', { exact: true }).last().waitFor({ timeout: 15000 });
   assert.ok(google.made > before);
   assert.equal(mailbox.received.length, 2);

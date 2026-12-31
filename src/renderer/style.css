@@ -266,7 +266,7 @@ option { background: #16294a; color: var(--text); }
 .key { display: flex; gap: 13px; padding: 14px; border-radius: 20px; background: var(--fill); }
 .key > div { flex: 1; min-width: 0; display: grid; gap: 4px; }
 .key b { overflow-wrap: anywhere; }
-.key code { font: 12px/1.5 "Cascadia Mono", Consolas, monospace; color: var(--soft); user-select: text; }
+.key code { font: 12px/1.5 "Cascadia Mono", Consolas, ui-monospace, monospace; color: var(--soft); user-select: text; }
 .key small { color: var(--soft); }
 .key-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 5px; }
 .danger { color: var(--bad); }
@@ -296,6 +296,7 @@ option { background: #16294a; color: var(--text); }
 .chip.duo { padding: 0; gap: 0; }
 .chip.duo .look { display: inline-flex; align-items: center; gap: 7px; width: auto; height: auto; min-height: 32px; margin: 0; padding: 4px 8px 4px 12px; border-radius: 16px 6px 6px 16px; text-align: left; }
 .chip.duo > button:last-child { width: 32px; height: 32px; margin: 0; border-radius: 6px 16px 16px 6px; }
+.mac .sheet.preview { top: 40px; height: calc(100vh - 112px); }
 .sheet.preview { width: min(1120px, calc(100vw - 72px)); height: calc(100vh - 88px); max-height: none; top: 16px; padding: 14px; gap: 12px; grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; }
 .preview header { gap: 4px; padding-left: 6px; }
 .preview .glyph { display: grid; place-items: center; margin-right: 8px; }

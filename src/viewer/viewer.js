@@ -130,10 +130,18 @@ addEventListener('keydown', (e) => {
     zoom(by);
   }
 });
+// A trackpad sends many small moves where a mouse wheel sends one big one.
+let turned = 0;
+let turnedAt = 0;
 addEventListener('wheel', (e) => {
   if (!e.ctrlKey) return;
   e.preventDefault();
-  zoom(e.deltaY < 0 ? 1 : -1);
+  if (e.timeStamp - turnedAt > 400 || Math.sign(e.deltaY) !== Math.sign(turned)) turned = 0;
+  turnedAt = e.timeStamp;
+  turned += e.deltaY;
+  if (Math.abs(turned) < 20) return;
+  zoom(turned < 0 ? 1 : -1);
+  turned = 0;
 }, { passive: false });
 // Links never open by themselves; the app shows where they lead and asks.
 for (const type of ['click', 'auxclick']) {

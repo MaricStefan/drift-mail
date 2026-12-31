@@ -89,7 +89,7 @@ try {
   await pause(page);
   await shot('07-reply');
   assert.match(await page.locator('.composer [name=cc]').inputValue(), /tara@/);
-  await page.keyboard.press('Control+Enter');
+  await page.keyboard.press('ControlOrMeta+Enter');
   await page.getByText('Sending', { exact: true }).waitFor();
   await pause(page, 700);
   await shot('08-sending');
@@ -98,7 +98,7 @@ try {
   assert.equal(demo.work.received.length, 0);
   assert.equal(await page.locator('.composer textarea').inputValue(), 'Looks right to me. Drop the bay.');
   await page.locator('.composer textarea').focus();
-  await page.keyboard.press('Control+Enter');
+  await page.keyboard.press('ControlOrMeta+Enter');
   await page.getByText('Sent', { exact: true }).last().waitFor({ timeout: 12000 });
   assert.equal(demo.work.received.length, 1);
   assert.match(demo.work.received[0].raw, /Drop the bay/);
@@ -145,7 +145,7 @@ try {
   await row('Nightly build 412').locator('.pick').click();
   await row('Nightly build 408').locator('.open').click({ modifiers: ['Shift'] });
   await page.getByText('5 selected').waitFor();
-  await row('Nightly build 410').locator('.open').click({ modifiers: ['Control'] });
+  await row('Nightly build 410').locator('.open').click({ modifiers: ['ControlOrMeta'] });
   await page.getByText('4 selected').waitFor();
   await pause(page);
   await shot('16-bulk');
@@ -170,7 +170,7 @@ try {
   await page.locator('.popover .entry').filter({ hasText: 'mila@northlight.test' }).click();
   await row('Site plan').waitFor();
   await page.waitForFunction(() => !document.querySelector('.ghost'));
-  await page.keyboard.press('Control+a');
+  await page.keyboard.press('ControlOrMeta+a');
   await page.getByText('40 selected').waitFor();
   await page.getByRole('button', { name: 'Select everything in Inbox' }).click();
   await page.getByText('54 selected').waitFor();
@@ -225,7 +225,7 @@ try {
   await page.locator('.composer [name=to]').fill('tara@northlight.test');
   await page.locator('.composer textarea').fill('Tajna poruka');
   await page.getByText('No key for tara@northlight.test.').waitFor();
-  await page.keyboard.press('Control+Enter');
+  await page.keyboard.press('ControlOrMeta+Enter');
   await page.getByText('No usable key for tara@northlight.test').waitFor();
   await page.locator('.composer [name=to]').fill('ana@example.test');
   await page.locator('.composer textarea').focus();
@@ -235,7 +235,7 @@ try {
   assert.equal(await page.evaluate(() => localStorage.getItem('drift.unsent')), null);
   await pause(page);
   await shot('14-encrypting');
-  await page.keyboard.press('Control+Enter');
+  await page.keyboard.press('ControlOrMeta+Enter');
   await page.getByText('Sending', { exact: true }).waitFor();
   await page.waitForFunction(() => document.querySelector('.pill').textContent.includes('Sent'), null, { timeout: 12000 });
   const { raw } = demo.home.received.at(-1);
@@ -263,7 +263,7 @@ try {
   await page.locator('.composer textarea').waitFor();
   assert.equal(await page.locator('.composer').getByRole('button', { name: 'Encrypt' }).getAttribute('aria-pressed'), 'true');
   await page.locator('.composer').getByRole('button', { name: 'Encrypt' }).click();
-  await page.locator('.composer textarea').press('Control+Enter');
+  await page.locator('.composer textarea').press('ControlOrMeta+Enter');
   await page.getByText('would send decrypted text').waitFor();
   await page.getByRole('button', { name: 'Discard' }).click();
 

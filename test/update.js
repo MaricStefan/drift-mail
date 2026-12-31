@@ -95,7 +95,7 @@ try {
   await page.getByRole('button', { name: 'Compose' }).click();
   await page.locator('.composer [name=to]').fill('ana@example.test');
   await page.locator('.composer [name=subject]').fill('Before the update');
-  await page.keyboard.press('Control+Enter');
+  await page.keyboard.press('ControlOrMeta+Enter');
   await page.getByText('Sending', { exact: true }).waitFor();
   await page.evaluate(() => { window.mail.installUpdate().catch(() => {}); });
   await until(() => installed().startsWith('9.0.1'), 'the update to install');

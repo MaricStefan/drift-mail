@@ -1,4 +1,4 @@
-import { avatar, h, icon, iconButton, nameOf, shortDate, size } from './dom.js';
+import { CTRL, MAC, avatar, h, icon, iconButton, nameOf, shortDate, size, wheelSteps } from './dom.js';
 import { closeComposer, openComposer, recovered } from './composer.js';
 import { frameFor, hasRemote } from './message.js';
 import { glass } from './glass.js';
@@ -57,7 +57,7 @@ function drawRest() {
   const down = [...state.offline.entries()].filter(([id]) => accountOf(id)).sort((a, b) => b[1].again - a[1].again)[0];
   if (down?.[1].again) pill.rest = { icon: 'triangle-alert', title: 'Sign in to Google again', sub: accountOf(down[0]).email, tone: 'bad', action: { label: 'Sign in', run: () => signInAgain(accountOf(down[0])) } };
   else if (down) pill.rest = { icon: 'triangle-alert', title: `${accountOf(down[0]).email} is offline`, sub: down[1].message, tone: 'bad', run: refresh };
-  else if (state.update) pill.rest = { icon: 'download', title: 'Update ready', sub: `Version ${state.update}`, tone: 'good', action: { label: 'Restart', run: restart } };
+  else if (state.update) pill.rest = { icon: 'download', title: MAC ? 'New version' : 'Update ready', sub: `Version ${state.update}`, tone: 'good', action: MAC ? { label: 'Download', run: () => mail.installUpdate().catch((err) => fail('Not updated', err)) } : { label: 'Restart', run: restart } };
   else if (state.loading) pill.rest = { icon: 'refresh-cw', title: 'Checking mail', spin: true };
   else pill.rest = { icon: count ? 'mail' : 'check', title: count ? `${count} unread` : 'All caught up', sub: state.checked ? `Checked ${state.checked}` : '', run: refresh };
   const hello = $('#hello');
@@ -527,11 +527,7 @@ function zoomBy(by) {
   if (!by) zoomEmail(1);
   else zoomEmail((by > 0 ? SIZES.find((s) => s > now + 0.01) : SIZES.findLast((s) => s < now - 0.01)) ?? now);
 }
-function zoomWheel(e) {
-  if (!e.ctrlKey) return;
-  e.preventDefault();
-  zoomBy(e.deltaY < 0 ? 1 : -1);
-}
+const zoomWheel = wheelSteps(zoomBy);
 
 function markOpened(item, key) {
   if (item.seen || state.settings.markRead === 'never') return;
@@ -552,9 +548,9 @@ function drawActions(bar, item, message) {
   bar.replaceChildren(
     iconButton('chevron-left', 'Close (Esc)', closeReader),
     h('span', { class: 'zoom', role: 'group', 'aria-label': 'Email text size' },
-      h('button', { type: 'button', title: 'Smaller text (Ctrl -)', 'aria-label': 'Smaller text', onclick: () => zoomBy(-1) }, 'A'),
+      h('button', { type: 'button', title: `Smaller text (${CTRL} -)`, 'aria-label': 'Smaller text', onclick: () => zoomBy(-1) }, 'A'),
       h('b', { 'aria-live': 'polite' }, `${Math.round(state.settings.textSize * 100)}%`),
-      h('button', { type: 'button', title: 'Larger text (Ctrl +)', 'aria-label': 'Larger text', onclick: () => zoomBy(1) }, 'A')),
+      h('button', { type: 'button', title: `Larger text (${CTRL} +)`, 'aria-label': 'Larger text', onclick: () => zoomBy(1) }, 'A')),
     h('span', { class: 'gap' }),
     iconButton('reply', 'Reply (R)', (e) => answer(item, message, 'reply', e.currentTarget), wait),
     message && message.to.length + message.cc.length > 1 ? iconButton('reply-all', 'Reply all (A)', (e) => answer(item, message, 'all', e.currentTarget)) : '',
@@ -1125,6 +1121,7 @@ function shortcuts(e) {
     r: () => reader?.answer?.('reply'), a: () => reader?.answer?.('all'), f: () => reader?.answer?.('forward'),
     e: () => item && state.folder.role !== 'archive' && act(item, 'archive'),
     Delete: () => item && act(item, 'trash'),
+    ...(MAC && { Backspace: () => item && act(item, 'trash') }), // the key labelled delete
     u: () => { if (ticked.length) flagMany(ticked, 'seen', false); else if (item) { setFlag(item, 'seen', false); closeReader(); } },
     Escape: () => {
       if (closePopover()) return;
@@ -1187,6 +1184,9 @@ const happen = (name, data) => {
     const url = new URL(data);
     write({ to: decodeURIComponent(url.pathname), cc: url.searchParams.get('cc') ?? '', subject: url.searchParams.get('subject') ?? '', text: url.searchParams.get('body') ?? '' });
   } else if (name === 'compose') write();
+  else if (name === 'settings') {
+    if (!$('.sheet')) showSettings($('#dock button[aria-label="Settings"]'));
+  }
 };
 mail.on(happen);
 
@@ -1203,6 +1203,7 @@ async function reveal(item) {
 }
 
 document.documentElement.style.setProperty('--spring-ms', `${springs.snappy.duration}ms`);
+document.documentElement.classList.toggle('mac', MAC);
 Object.assign(state, await mail.boot());
 state.news = new Set(state.news.map(keyOf));
 state.offline = new Map(state.down.map((d) => [d.id, d]));

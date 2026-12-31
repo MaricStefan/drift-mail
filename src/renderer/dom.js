@@ -1,3 +1,22 @@
+export const MAC = navigator.platform.startsWith('Mac');
+export const CTRL = MAC ? '⌘' : 'Ctrl';
+
+/** Turns wheel movement into steps. A trackpad sends many small moves where a mouse wheel sends one big one. */
+export function wheelSteps(run) {
+  let sum = 0;
+  let last = 0;
+  return (e) => {
+    if (!e.ctrlKey) return;
+    e.preventDefault();
+    if (e.timeStamp - last > 400 || Math.sign(e.deltaY) !== Math.sign(sum)) sum = 0;
+    last = e.timeStamp;
+    sum += e.deltaY;
+    if (Math.abs(sum) < 20) return;
+    run(sum < 0 ? 1 : -1);
+    sum = 0;
+  };
+}
+
 export function h(tag, props = {}, ...children) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(props)) {
