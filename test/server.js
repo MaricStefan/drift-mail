@@ -9,21 +9,23 @@ const PLUGINS = ['ID', 'IDLE', 'SPECIAL-USE', 'UIDPLUS', 'MOVE', 'UNSELECT', 'EN
 
 export const mime = (mail) => new MailComposer(mail).compile().build();
 
-export async function startServer({ user, password, messages = [], raw = [], folders = [] }) {
+export async function startServer({ user, password, token = null, messages = [], raw = [], folders = [] }) {
   const inbox = raw.map((bytes) => ({ raw: bytes.toString('latin1'), flags: [], internaldate: imapDate(new Date()) }));
   for (const { flags = [], ...mail } of [...messages].sort((a, b) => (a.date ?? 0) - (b.date ?? 0))) {
     inbox.push({ raw: (await mime(mail)).toString('latin1'), flags, internaldate: imapDate(mail.date ?? new Date()) });
   }
   const tree = Object.fromEntries(['Sent', 'Drafts', 'Trash', 'Junk', 'Archive'].map((n) => [n, { 'special-use': `\\${n}` }]));
   for (const f of folders) tree[f] = {};
-  const imap = hoodiecrow({ plugins: PLUGINS, users: { [user]: { password } }, storage: { INBOX: { messages: inbox }, '': { separator: '/', folders: tree } } });
+  const imap = hoodiecrow({ plugins: token ? [...PLUGINS, 'XOAUTH2'] : PLUGINS, users: { [user]: token ? { password, xoauth2: token } : { password } }, storage: { INBOX: { messages: inbox }, '': { separator: '/', folders: tree } } });
+  if (token) imap.users[user].xoauth2 = token; // the server copied it, but tests change it while running
   const imapPort = await new Promise((resolve) => { const s = imap.listen(0, '127.0.0.1', () => resolve((imap.server ?? s).address().port)); });
 
   const received = [];
   const smtp = new SMTPServer({
     disabledCommands: ['STARTTLS'],
     allowInsecureAuth: true,
-    onAuth: (auth, _s, done) => (auth.username === user && auth.password === password ? done(null, { user }) : done(new Error('Invalid login'))),
+    authMethods: token ? ['PLAIN', 'LOGIN', 'XOAUTH2'] : ['PLAIN', 'LOGIN'],
+    onAuth: (auth, _s, done) => (auth.username === user && (auth.method === 'XOAUTH2' ? token.accessToken === auth.accessToken : auth.password === password) ? done(null, { user }) : done(new Error('Invalid login'))),
     onData(stream, sessionInfo, done) {
       const chunks = [];
       stream.on('data', (c) => chunks.push(c));

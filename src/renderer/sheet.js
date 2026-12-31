@@ -24,9 +24,46 @@ export function openSheet({ providers, source, first, onadded }) {
   const choose = () => swap(
     h('header', { 'data-in': true }, h('h2', {}, first ? 'Welcome to Drift' : 'Add an account'), first ? null : h('button', { type: 'button', class: 'round', 'aria-label': 'Close', onclick: close }, icon('x'))),
     h('p', { class: 'lead', 'data-in': true }, 'Choose where your mail lives.'),
-    h('div', { class: 'tiles' }, Object.entries(providers).map(([id, p]) => h('button', { type: 'button', class: 'tile', 'data-in': true, onclick: () => signIn(id) },
+    h('div', { class: 'tiles' }, Object.entries(providers).map(([id, p]) => h('button', { type: 'button', class: 'tile', 'data-in': true, onclick: () => (p.google ? withGoogle(id) : signIn(id)) },
       h('span', { class: 'mark', style: `--hue:${HUE[id]}` }, MARK[id]), p.name))),
   );
+
+  const withGoogle = (id) => {
+    const error = h('p', { class: 'error', role: 'alert' });
+    const submit = h('button', { class: 'primary' }, h('span', {}, 'Sign in with Google'));
+    const other = h('button', { type: 'button', class: 'quiet' }, 'Use an app password instead');
+    let waiting = false;
+    const settle = (on) => {
+      waiting = on;
+      submit.disabled = on;
+      submit.classList.toggle('busy', on);
+      submit.firstChild.textContent = on ? 'Waiting for your browser…' : 'Sign in with Google';
+      other.textContent = on ? 'Cancel' : 'Use an app password instead';
+    };
+    other.addEventListener('click', () => (waiting ? mail.cancelGoogle() : signIn(id)));
+    const form = h('form', { novalidate: true, onsubmit: async (e) => {
+      e.preventDefault();
+      if (waiting) return;
+      error.textContent = '';
+      settle(true);
+      try {
+        const account = await mail.addGoogle(form.elements.name.value);
+        close();
+        onadded(account);
+      } catch (err) {
+        settle(false);
+        if (/cancelled/.test(err.message)) return;
+        error.textContent = err.message;
+        shake();
+      }
+    } }, field('Your name', { name: 'name', placeholder: 'Shown to people you write to' }), error, submit, other);
+    swap(
+      h('header', { 'data-in': true }, h('button', { type: 'button', class: 'round', 'aria-label': 'Back', onclick: () => { mail.cancelGoogle(); choose(); } }, icon('chevron-left')), h('h2', {}, providers[id].name)),
+      h('p', { class: 'lead', 'data-in': true }, 'Your browser opens Google’s own page. Sign in there as usual, then choose Allow. Drift never sees your password.'),
+      form,
+    );
+    form.elements.name.focus();
+  };
 
   const signIn = (id) => {
     const p = providers[id];
@@ -87,7 +124,7 @@ export function openSheet({ providers, source, first, onadded }) {
       });
     }
     swap(
-      h('header', { 'data-in': true }, h('button', { type: 'button', class: 'round', 'aria-label': 'Back', onclick: choose }, icon('chevron-left')), h('h2', {}, custom ? 'Other mailbox' : p.name)),
+      h('header', { 'data-in': true }, h('button', { type: 'button', class: 'round', 'aria-label': 'Back', onclick: () => (p.google ? withGoogle(id) : choose()) }, icon('chevron-left')), h('h2', {}, custom ? 'Other mailbox' : p.name)),
       h('p', { class: 'lead', 'data-in': true }, p.note, p.help ? [' ', h('a', { href: p.help, target: '_blank' }, 'Create an app password')] : null),
       form,
     );

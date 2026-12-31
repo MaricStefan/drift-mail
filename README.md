@@ -20,7 +20,7 @@ Drift updates itself from this repository's releases: it downloads new versions 
 
 ## Signing in
 
-Gmail, iCloud, Yahoo, AOL and Fastmail need an **app password**; the sign-in form links to the right page. Outlook.com and Microsoft 365 only accept OAuth sign-in, which is not built yet.
+Gmail signs in through Google's own page in your browser, so Drift never sees your password. iCloud, Yahoo, AOL and Fastmail need an **app password**; the sign-in form links to the right page. Outlook.com and Microsoft 365 only accept OAuth sign-in, which is not built yet.
 
 ## Privacy
 
@@ -58,3 +58,13 @@ Pushing code does not reach users; publishing a release does.
 5. Publish it as the latest release, not as a draft or pre-release.
 
 Updates are not code-signed, so they are only as safe as the GitHub account that publishes them. Keep two-factor authentication on.
+
+## Sign in with Google
+
+Drift can sign in to Gmail through the browser instead of with an app password. A build needs its own Google client for that:
+
+1. In [Google Cloud](https://console.cloud.google.com/), create a project and set up the Google Auth Platform with the audience **External**.
+2. Create a client of the type **Desktop app** and download its JSON file.
+3. Save it as `src/main/google.json`. Git ignores this file.
+
+Without the file, Drift still runs from source and offers app passwords only. `npm run installer` stops, because an update without it would lock people out of accounts they added with Google.

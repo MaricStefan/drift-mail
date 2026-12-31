@@ -5,6 +5,7 @@ import { readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { basename, join, normalize, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { discover } from './discover.js';
+import { GoogleToken, googleClient, sameMailbox, signIn } from './google.js';
 import { MailAccount, friendly } from './mail.js';
 import { buildMessage, parseRecipients } from './outgoing.js';
 import { Keyring } from './pgp.js';
@@ -36,6 +37,8 @@ app.setAppUserModelId('app.drift.mail');
 const MAX_PICTURE = 30 * 1024 * 1024;
 const pictureFile = () => join(app.getPath('userData'), 'background.jpg');
 
+const google = demo?.google ?? googleClient(folder('./google.json'));
+
 let win = null;
 let store = null;
 let keyring = null;
@@ -44,6 +47,8 @@ let tray = null;
 let quitting = false;
 let waiting = null; // an event for a window that is still opening
 let release = 0;
+let signing = null; // stops the Google sign-in that is waiting for the browser
+const down = new Map(); // account id -> why it is offline
 const accounts = new Map();
 const news = new News(accounts);
 const files = new Map(); // attachment id -> { filename, path | content, size }
@@ -58,8 +63,9 @@ function get(id) {
   return found;
 }
 
-function start(account, password) {
-  const box = new MailAccount(account, password, keyring);
+/** secret is a password, or for Google the saved permission or a whole new sign-in. */
+function start(account, secret) {
+  const box = new MailAccount(account, account.auth === 'google' ? new GoogleToken(google, typeof secret === 'string' ? { refresh: secret } : secret) : secret, keyring);
   accounts.set(account.id, box);
   box.on('mail', (items) => {
     emit('mail', items);
@@ -82,10 +88,20 @@ function start(account, password) {
     news.changed(account.id);
   });
   box.on('online', () => {
+    down.delete(account.id);
     emit('online', account.id);
     news.changed(account.id);
   });
-  box.on('offline', (message) => emit('offline', { id: account.id, message }));
+  box.on('offline', (message, refused) => {
+    const again = Boolean(refused && google && account.provider === 'gmail');
+    down.set(account.id, { id: account.id, message, again });
+    emit('offline', down.get(account.id));
+    if (!again || win?.isFocused()) return;
+    // Without this, someone who keeps Drift in the tray would just stop getting mail.
+    const note = new Notification({ title: 'Sign in to Google again', body: `Drift can’t get new mail for ${account.email}.` });
+    note.on('click', () => showWindow());
+    note.show();
+  });
   box.watch();
 }
 
@@ -138,15 +154,42 @@ async function saveText(name, text) {
   return basename(filePath);
 }
 
+async function askGoogle(hint) {
+  if (!google) throw new Error('This copy of Drift was built without Google sign-in.');
+  signing?.abort();
+  const mine = new AbortController();
+  signing = mine;
+  try {
+    return await signIn(google, { hint, signal: mine.signal, open: (url) => shell.openExternal(url) });
+  } finally {
+    if (signing === mine) signing = null;
+    if (!mine.signal.aborted) showWindow();
+  }
+}
+
+/** Signs in to the mail servers before anything is saved. */
+async function check(account, secret) {
+  const probe = new MailAccount(account, secret);
+  try {
+    await probe.verify();
+  } catch (err) {
+    throw friendly(err, account);
+  } finally {
+    probe.close();
+  }
+}
+const isAdded = (email) => [...accounts.values()].some((b) => b.account.email.toLowerCase() === email.toLowerCase());
+
 const api = {
   boot: () => ({
     waiting: takeWaiting(),
     news: news.list,
+    down: [...down.values()],
     accounts: [...accounts.values()].map((b) => publicAccount(b.account)),
     settings: store.settings,
     version: app.getVersion(),
     update: store.settings.updates ? updates?.ready ?? null : null,
-    providers: Object.fromEntries(Object.entries(PROVIDERS).map(([id, p]) => [id, { name: p.name, domains: p.domains, note: p.note, help: p.help ?? null }])),
+    providers: Object.fromEntries(Object.entries(PROVIDERS).map(([id, p]) => [id, { name: p.name, domains: p.domains, note: p.note, help: p.help ?? null, google: id === 'gmail' && Boolean(google) }])),
   }),
 
   discover: (email) => discover(email),
@@ -156,22 +199,39 @@ const api = {
     // Google shows app passwords in groups of four; the spaces are not part of them.
     const password = account.provider === 'custom' ? String(input.password ?? '') : String(input.password ?? '').replace(/\s+/g, '');
     if (!password) throw new Error('Enter the password.');
-    if ([...accounts.values()].some((b) => b.account.email.toLowerCase() === account.email.toLowerCase())) throw new Error('This account is already added.');
-    const probe = new MailAccount(account, password);
-    try {
-      await probe.verify();
-    } catch (err) {
-      throw friendly(err, account);
-    } finally {
-      probe.close();
-    }
+    if (isAdded(account.email)) throw new Error('This account is already added.');
+    await check(account, password);
     store.addAccount(account, password);
     start(account, password);
     return publicAccount(account);
   },
 
+  async addGoogle(name) {
+    const found = await askGoogle();
+    if (isAdded(found.email)) throw new Error(`${found.email} is already added.`);
+    const account = { id: randomUUID(), ...buildAccount({ provider: 'gmail', name, email: found.email }), ...google.servers, auth: 'google' };
+    await check(account, new GoogleToken(google, found));
+    store.addAccount(account, found.refresh);
+    start(account, found);
+    return publicAccount(account);
+  },
+  cancelGoogle: () => signing?.abort(),
+
+  /** Renews a Google permission, or moves a Gmail account from an app password to Google sign-in. */
+  async signInAgain(id) {
+    const { email } = get(id).account;
+    const found = await askGoogle(email);
+    if (!sameMailbox(found.email, email)) throw new Error(`You signed in as ${found.email}. Choose ${email} instead.`);
+    const account = { ...get(id).account, user: found.email, auth: 'google' };
+    await check(account, new GoogleToken(google, found));
+    get(id).close();
+    store.updateAccount(account, found.refresh);
+    start(account, found);
+  },
+
   removeAccount(id) {
     get(id).close();
+    down.delete(id);
     accounts.delete(id);
     news.forget(id);
     store.removeAccount(id);

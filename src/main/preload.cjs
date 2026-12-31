@@ -6,7 +6,7 @@ const call = async (method, ...args) => {
   return reply.value;
 };
 
-const methods = ['boot', 'discover', 'addAccount', 'removeAccount', 'folders', 'unread', 'list', 'all', 'noticed', 'read', 'setFlag', 'move', 'destroy', 'send', 'cancelSend', 'saveDraft', 'pickFiles', 'forwardFiles', 'saveAttachment', 'openAttachment', 'keys', 'createKey', 'importKey', 'unlockKey', 'importAttachedKey', 'removeKey', 'exportKey', 'backupKey', 'keyStatus', 'checkUpdate', 'installUpdate', 'setSetting', 'savePicture', 'titleButtons', 'badge'];
+const methods = ['boot', 'discover', 'addAccount', 'addGoogle', 'cancelGoogle', 'signInAgain', 'removeAccount', 'folders', 'unread', 'list', 'all', 'noticed', 'read', 'setFlag', 'move', 'destroy', 'send', 'cancelSend', 'saveDraft', 'pickFiles', 'forwardFiles', 'saveAttachment', 'openAttachment', 'keys', 'createKey', 'importKey', 'unlockKey', 'importAttachedKey', 'removeKey', 'exportKey', 'backupKey', 'keyStatus', 'checkUpdate', 'installUpdate', 'setSetting', 'savePicture', 'titleButtons', 'badge'];
 const api = Object.fromEntries(methods.map((m) => [m, (...args) => call(m, ...args)]));
 
 api.dropFiles = (files) => call('addFiles', [...files].map((f) => webUtils.getPathForFile(f)).filter(Boolean));

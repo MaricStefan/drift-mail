@@ -47,6 +47,12 @@ export class Store {
     this.#save();
   }
 
+  updateAccount(account, password) {
+    if (!safeStorage.isEncryptionAvailable()) throw new Error('Windows could not encrypt the sign-in, so it was not saved.');
+    this.#data.accounts = this.#data.accounts.map((a) => (a.id === account.id ? { ...account, secret: safeStorage.encryptString(password).toString('base64') } : a));
+    this.#save();
+  }
+
   removeAccount(id) {
     this.#data.accounts = this.#data.accounts.filter((a) => a.id !== id);
     this.#save();

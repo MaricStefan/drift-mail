@@ -88,6 +88,8 @@ export function snippetOf(buffer, node) {
 
 /** Turns library errors into something a person can act on. */
 export function friendly(err, account) {
+  if (err?.plain) return err;
+  if ((err?.authenticationFailed || err?.code === 'EAUTH') && account.auth === 'google') return new Error('Google needs you to sign in again.');
   const text = String(err?.responseText ?? err?.response ?? err?.message ?? err);
   if (err?.authenticationFailed || err?.code === 'EAUTH') {
     return new Error(account.provider === 'custom'
@@ -101,8 +103,9 @@ export function friendly(err, account) {
   return new Error(text.slice(0, 200) || 'The mail server returned an error.');
 }
 
+/** The secret is a password, or an object that hands out tokens. */
 export class MailAccount extends EventEmitter {
-  #password;
+  #secret;
   #client = null;
   #connecting = null;
   #watcher = null;
@@ -115,23 +118,27 @@ export class MailAccount extends EventEmitter {
 
   #keyring;
 
-  constructor(account, password, keyring = null) {
+  constructor(account, secret, keyring = null) {
     super();
     this.#keyring = keyring;
     this.account = account;
-    this.#password = password;
+    this.#secret = secret;
   }
 
   get id() { return this.account.id; }
 
-  #newClient() {
+  async #auth(user) {
+    return typeof this.#secret === 'string' ? { user, pass: this.#secret } : { user, accessToken: await this.#secret.get() };
+  }
+
+  async #newClient() {
     const { imap, user } = this.account;
     const client = new ImapFlow({
       host: imap.host,
       port: imap.port,
       secure: imap.security === 'tls',
       doSTARTTLS: imap.security === 'starttls' ? true : imap.security === 'none' ? false : undefined,
-      auth: { user, pass: this.#password },
+      auth: await this.#auth(user),
       clientInfo: { name: 'Drift Mail' },
       logger: false,
       maxIdleTime: 5 * 60 * 1000,
@@ -141,8 +148,27 @@ export class MailAccount extends EventEmitter {
     return client;
   }
 
+  /** Connects a new client. A refused token is renewed once, since it can be withdrawn before it runs out. */
+  async #open(created = () => {}) {
+    for (let again = false; ; again = true) {
+      const client = await this.#newClient();
+      if (this.#closed) throw new Error('This account was removed.');
+      created(client);
+      try {
+        await client.connect();
+        return client;
+      } catch (err) {
+        client.close();
+        if (!err.authenticationFailed || again || typeof this.#secret === 'string') throw err;
+        this.#secret.drop();
+      }
+    }
+  }
+
   async #transport() {
     const { smtp, user, email, provider } = this.account;
+    // iCloud may sign in to IMAP with a short name, but SMTP wants the address.
+    const auth = await this.#auth(provider === 'icloud' ? email : user);
     const { default: nodemailer } = await import('nodemailer');
     return nodemailer.createTransport({
       host: smtp.host,
@@ -150,8 +176,7 @@ export class MailAccount extends EventEmitter {
       secure: smtp.security === 'tls',
       requireTLS: smtp.security === 'starttls',
       ignoreTLS: smtp.security === 'none',
-      // iCloud may sign in to IMAP with a short name, but SMTP wants the address.
-      auth: { user: provider === 'icloud' ? email : user, pass: this.#password },
+      auth: auth.accessToken ? { type: 'OAuth2', ...auth } : auth,
       connectionTimeout: 20000,
     });
   }
@@ -179,8 +204,7 @@ export class MailAccount extends EventEmitter {
     if (this.#closed) throw new Error('This account was removed.');
     if (this.#client?.usable) return this.#client;
     this.#connecting ??= (async () => {
-      const client = this.#newClient();
-      await client.connect();
+      const client = await this.#open();
       this.#client = client;
       return client;
     })().finally(() => { this.#connecting = null; });
@@ -448,11 +472,21 @@ export class MailAccount extends EventEmitter {
   }
 
   async deliver({ envelope, raw, copy, messageId }) {
-    const transport = await this.#transport();
+    const send = async () => {
+      const transport = await this.#transport();
+      try {
+        await transport.sendMail({ envelope, raw });
+      } finally {
+        transport.close();
+      }
+    };
     try {
-      await transport.sendMail({ envelope, raw });
-    } finally {
-      transport.close();
+      await send();
+    } catch (err) {
+      // A token refused at sign-in means nothing was sent yet, so a new one may try again.
+      if (err.code !== 'EAUTH' || typeof this.#secret === 'string') throw err;
+      this.#secret.drop();
+      await send();
     }
     // Some providers file sent mail themselves. Only add a copy if none shows up.
     const sent = await this.pathFor('sent', { create: true });
@@ -466,11 +500,10 @@ export class MailAccount extends EventEmitter {
     let wait = 2000;
     let lastUid = null;
     while (!this.#closed) {
-      const client = this.#newClient();
-      this.#watcher = client;
-      const gone = new Promise((resolve) => client.once('close', resolve));
+      let client = null;
       try {
-        await client.connect();
+        client = await this.#open((made) => { this.#watcher = made; });
+        const gone = new Promise((resolve) => { client.once('close', resolve); });
         const box = await client.mailboxOpen('INBOX', { readOnly: true });
         this.emit('online');
         wait = 2000;
@@ -495,10 +528,11 @@ export class MailAccount extends EventEmitter {
           await Promise.race([client.idle(), gone]);
         }
       } catch (err) {
-        client.close();
+        client?.close();
         if (this.#closed) return;
-        this.emit('offline', friendly(err, this.account).message);
-        if (err.authenticationFailed) return;
+        const refused = Boolean(err.authenticationFailed || err.refused);
+        this.emit('offline', friendly(err, this.account).message, refused);
+        if (refused) return;
       }
       if (this.#closed) return;
       await sleep(wait);

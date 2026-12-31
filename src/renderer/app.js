@@ -54,17 +54,20 @@ const fail = (title, err) => pill.show({ icon: 'triangle-alert', title, sub: err
 function drawRest() {
   const count = [...state.unread.values()].reduce((a, b) => a + b, 0);
   mail.badge(count);
-  const down = [...state.offline.entries()].find(([id]) => accountOf(id));
-  if (down) pill.rest = { icon: 'triangle-alert', title: `${accountOf(down[0]).email} is offline`, sub: down[1], tone: 'bad', run: refresh };
+  const down = [...state.offline.entries()].filter(([id]) => accountOf(id)).sort((a, b) => b[1].again - a[1].again)[0];
+  if (down?.[1].again) pill.rest = { icon: 'triangle-alert', title: 'Sign in to Google again', sub: accountOf(down[0]).email, tone: 'bad', action: { label: 'Sign in', run: () => signInAgain(accountOf(down[0])) } };
+  else if (down) pill.rest = { icon: 'triangle-alert', title: `${accountOf(down[0]).email} is offline`, sub: down[1].message, tone: 'bad', run: refresh };
   else if (state.update) pill.rest = { icon: 'download', title: 'Update ready', sub: `Version ${state.update}`, tone: 'good', action: { label: 'Restart', run: restart } };
   else if (state.loading) pill.rest = { icon: 'refresh-cw', title: 'Checking mail', spin: true };
   else pill.rest = { icon: count ? 'mail' : 'check', title: count ? `${count} unread` : 'All caught up', sub: state.checked ? `Checked ${state.checked}` : '', run: refresh };
   const hello = $('#hello');
-  hello.querySelector('h1').textContent = !state.checked ? '' : count ? `${count} unread` : 'All caught up';
+  hello.querySelector('h1').textContent = !state.checked ? '' : count ? `${count} unread` : down ? (down[1].again ? 'Signed out' : 'Offline') : 'All caught up';
   hello.querySelector('p').textContent = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
   hello.classList.toggle('away', Boolean(state.selected) || !state.accounts.length);
   $('#badge')?.replaceChildren(count > 99 ? '99+' : count ? String(count) : '');
 }
+
+const shownAccounts = () => (state.scope === 'all' ? state.accounts : state.accounts.filter((a) => a.id === state.scope));
 
 async function countUnread() {
   await Promise.allSettled(state.accounts.map(async (a) => state.unread.set(a.id, await mail.unread(a.id))));
@@ -153,7 +156,8 @@ async function load() {
     list.querySelectorAll('.ghost').forEach((g) => g.remove());
     state.checked = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     drawList({ entrance: true });
-    if (failure) fail('Some mail could not load', failure);
+    // The pill already offers to sign in again, which says more than an error.
+    if (failure && ![...state.offline.values()].some((d) => d.again)) fail('Some mail could not load', failure);
   });
   countUnread();
 }
@@ -329,7 +333,7 @@ function drawList({ entrance = false, quiet = false } = {}) {
   if (entrance) stagger(fresh, 0, 32);
   else if (!quiet) for (const row of fresh) animate(row, [{ height: 0, opacity: 0, scale: 0.9 }, { height: `${rowHeight()}px`, opacity: 1, scale: 1 }], 'bouncy');
   note.hidden = items.length > 0 || state.loading > 1;
-  note.textContent = state.query ? `No messages match “${state.query}”.` : EMPTY[state.folder.role] ?? 'This folder is empty.';
+  note.textContent = state.query ? `No messages match “${state.query}”.` : (shownAccounts().some((a) => state.offline.has(a.id)) ? 'Your mail can’t be reached right now.' : EMPTY[state.folder.role]) ?? 'This folder is empty.';
   placeMarker(items);
   drawPicked();
   drawNews();
@@ -1040,6 +1044,17 @@ function addAccount(source) {
   } });
 }
 
+async function signInAgain(account) {
+  pill.show({ icon: 'refresh-cw', title: 'Waiting for Google', sub: 'Sign in in your browser', spin: true, ms: 11 * 60 * 1000, replace: true, action: { label: 'Cancel', run: () => mail.cancelGoogle() } });
+  try {
+    await mail.signInAgain(account.id);
+    pill.show({ icon: 'check', title: 'Signed in', sub: account.email, tone: 'good', replace: true });
+  } catch (err) {
+    if (/cancelled/.test(err.message)) pill.done();
+    else pill.show({ icon: 'triangle-alert', title: 'Not signed in', sub: err.message, tone: 'bad', ms: 8000, replace: true });
+  }
+}
+
 async function removeAccount(account) {
   closePopover();
   try {
@@ -1154,7 +1169,9 @@ const happen = (name, data) => {
   } else if (name === 'online') {
     if (state.offline.delete(data)) refresh();
   } else if (name === 'offline') {
-    state.offline.set(data.id, data.message);
+    state.offline.set(data.id, data);
+    if (!state.items.size) drawList({ quiet: true });
+    if (data.again) pill.done();
     drawRest();
   } else if (name === 'sent') {
     outgoing.delete(data.id);
@@ -1188,6 +1205,7 @@ async function reveal(item) {
 document.documentElement.style.setProperty('--spring-ms', `${springs.snappy.duration}ms`);
 Object.assign(state, await mail.boot());
 state.news = new Set(state.news.map(keyOf));
+state.offline = new Map(state.down.map((d) => [d.id, d]));
 applyLook();
 await drawScene();
 if (state.accounts.length) {
