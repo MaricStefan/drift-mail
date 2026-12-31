@@ -80,7 +80,11 @@ try {
   await open('Wide');
   await page.locator('.zoom').getByText('175%').waitFor();
   assert.ok(Math.abs((await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.getZoomFactor())) - 1.15) < 0.01, 'app size is kept');
-  await app.evaluate(({ Menu }) => {
+  await app.evaluate(({ Menu, Tray }) => {
+    const setTip = Tray.prototype.setToolTip;
+    Tray.prototype.setToolTip = function remember(text) { globalThis.tip = text; return setTip.call(this, text); };
+    const setImage = Tray.prototype.setImage;
+    Tray.prototype.setImage = function remember(image) { globalThis.pictures = [...(globalThis.pictures ?? []), image.isEmpty() ? '' : image.toDataURL({ scaleFactor: 2 })]; return setImage.call(this, image); };
     const real = Menu.buildFromTemplate;
     Menu.buildFromTemplate = (items) => { globalThis.trayItems = items; return real(items); };
   });
@@ -117,13 +121,58 @@ try {
   const pids = await app.evaluate(({ app: a }) => a.getAppMetrics().map((p) => p.pid));
   const bytes = execFileSync('powershell', ['-NoProfile', '-Command', `(Get-CimInstance Win32_PerfRawData_PerfProc_Process -Filter "${pids.map((p) => `IDProcess=${p}`).join(' OR ')}" | Measure-Object WorkingSetPrivate -Sum).Sum`]);
   console.log(`In the tray: ${Math.round(Number(bytes) / 1048576)} MB`);
+  // New emails are counted on the icon, and reading them elsewhere takes them off again.
+  const tip = () => app.evaluate(() => globalThis.tip);
+  const tipIs = async (text) => { for (let i = 0; i < 40 && (await tip()) !== text; i += 1) await wait(150); assert.equal(await tip(), text); };
   await server.deliver({ from, to: 'me@example.test', subject: 'While away', text: 'Hi', date: new Date() });
-  await wait(1500);
+  await tipIs('Drift Mail, 1 new email');
+  await server.deliver({ from, to: 'me@example.test', subject: 'Another', text: 'Hi', date: new Date() });
+  await tipIs('Drift Mail, 2 new emails');
+  const pictures = await app.evaluate(() => globalThis.pictures.slice(-2));
+  assert.ok(pictures.every((p) => p.length > 300) && pictures[0] !== pictures[1], 'each count has its own picture');
   const [again] = await Promise.all([app.waitForEvent('window'), choose('New message')]);
   page = again;
   page.on('pageerror', (e) => problems.push(e.message));
   await page.locator('.composer textarea').waitFor();
-  await page.locator('.row').filter({ hasText: 'While away' }).waitFor();
+  const fresh = page.locator('.row.new');
+  await page.locator('.row.new').filter({ hasText: 'While away' }).waitFor();
+  assert.equal(await fresh.count(), 2, 'both highlighted, nothing else');
+  await tipIs('Drift Mail, 2 new emails'); // opening the window alone changes nothing
+  await page.getByRole('button', { name: 'Discard' }).click();
+  await page.locator('.composer').waitFor({ state: 'detached' });
+  await wait(900);
+  await page.screenshot({ path: 'shots/24-new.png' });
+
+  // Passing over does nothing; resting on one, or opening one, takes it off both places.
+  const middle = async (text) => { const r = await page.locator('.row').filter({ hasText: text }).boundingBox(); return [r.x + r.width / 2, r.y + r.height / 2]; };
+  const box = await page.locator('.list').boundingBox();
+  await page.mouse.move(...(await middle('Another')));
+  await wait(60);
+  await page.mouse.move(box.x + box.width + 200, box.y + 100);
+  await wait(500);
+  assert.equal(await fresh.count(), 2);
+  await page.mouse.move(...(await middle('Another')));
+  await tipIs('Drift Mail, 1 new email');
+  assert.equal(await fresh.count(), 1);
+  assert.equal(await page.locator('.row.unseen').filter({ hasText: 'Another' }).count(), 1, 'pointing does not mark as read');
+  await page.locator('.row').filter({ hasText: 'While away' }).locator('.open').click();
+  await tipIs('Drift Mail');
+  assert.equal(await fresh.count(), 0);
+
+  // An email read on another device stops being new here.
+  await server.deliver({ from, to: 'me@example.test', subject: 'Read on the phone', text: 'Hi', date: new Date() });
+  await tipIs('Drift Mail, 1 new email');
+  await page.evaluate(async () => { const { uids, path } = await window.mail.all('a', { query: 'phone' }); await window.mail.setFlag({ accountId: 'a', path, uids }, 'seen', true); });
+  await tipIs('Drift Mail');
+  await page.waitForFunction(() => !document.querySelector('.row.new'));
+
+  await page.evaluate(() => window.mail.setSetting('trayCount', 'unread'));
+  await wait(1500);
+  const { uids: left } = await page.evaluate(() => window.mail.all('a', { unseen: true }));
+  assert.ok(left.length > 0);
+  await tipIs(`Drift Mail, ${left.length} unread ${left.length === 1 ? 'email' : 'emails'}`);
+  await page.evaluate(() => window.mail.setSetting('trayCount', 'off'));
+  await tipIs('Drift Mail');
   assert.deepEqual(problems, []);
   await Promise.all([app.waitForEvent('close'), app.evaluate(() => { setTimeout(() => globalThis.trayItems.at(-1).click(), 50); })]);
   app = null;

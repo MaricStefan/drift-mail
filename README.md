@@ -27,7 +27,8 @@ Gmail, iCloud, Yahoo, AOL and Fastmail need an **app password**; the sign-in for
 - Passwords are encrypted with Windows DPAPI in `%APPDATA%/Drift Mail/drift.json`. Mail is not cached on disk, except the text of an unsent message, kept until it is sent, saved or discarded.
 - PDFs, pictures and text files open inside the app, without saving them first. They are shown by [PDF.js](https://mozilla.github.io/pdf.js/) and the browser engine in an isolated frame that cannot reach your mail or the internet. Scripts inside PDFs never run, and links ask before they open. Other files, such as Word documents, can be saved.
 - Easy to read: make emails larger with the A buttons, `Ctrl` and `+` or `-`, or `Ctrl` and the mouse wheel. Settings can enlarge the whole app and show emails on a dark background.
-- Optional tray icon: closing the window keeps Drift next to the clock, still checking for mail.
+- Your background: painted scenes that follow the time of day, plain colors, gradients of up to three colors you pick, or your own picture.
+- Optional tray icon: closing the window keeps Drift next to the clock, still checking for mail. A red badge counts new emails, which are highlighted in the list until you open or point at them.
 - No telemetry. The app talks to your mail servers, checks GitHub for updates unless you turn that off (without a user ID), and, for custom domains, asks that domain for its server settings.
 - Message bodies run in a sandboxed frame without scripts, forms or web fonts. Remote images are off by default.
 - Links that name one site but open another are held until you confirm.

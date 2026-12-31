@@ -1,9 +1,10 @@
 import { h, icon, iconButton } from './dom.js';
 import { modal } from './modal.js';
 import { SCENES } from './scene.js';
+import { COLORS, GRADIENTS, MAX_COLORS, colorsOf, fillOf, pictureUrl, preparePicture } from './backdrop.js';
 
 /** The settings window. set(key, value) saves and applies one setting. */
-export function openSettings({ settings, version, source, set, onkeys, oncheck }) {
+export function openSettings({ settings, version, source, set, savePicture, onkeys, oncheck, onfail }) {
   const { el, close, swap, show } = modal({ label: 'Settings', source });
   el.classList.add('settings');
 
@@ -17,15 +18,82 @@ export function openSettings({ settings, version, source, set, onkeys, oncheck }
     return h('div', { class: 'toggle' }, h('span', {}, label, h('small', {}, hint)), group);
   };
 
-  const scenes = [['auto', 'Auto'], ...Object.entries(SCENES).map(([id, s]) => [id, s.label])];
-  const swatches = h('div', { class: 'swatches', role: 'group', 'aria-label': 'Wallpaper' }, scenes.map(([id, label]) => {
-    const sky = SCENES[id]?.sky;
-    return h('button', { type: 'button', 'aria-pressed': String(settings.scene === id), onclick: (e) => {
-      set('scene', id);
-      for (const b of swatches.children) b.setAttribute('aria-pressed', String(b === e.currentTarget));
-    } }, h('i', { style: `background:${sky ? `linear-gradient(${sky.join(',')})` : `linear-gradient(100deg,${SCENES.dawn.sky[2]},${SCENES.day.sky[1]},${SCENES.dusk.sky[2]},${SCENES.night.sky[1]})`}` }), label);
-  }));
+  const tiles = [];
+  const mark = () => { for (const [b, value] of tiles) b.setAttribute('aria-pressed', String(settings.scene === value())); };
+  let saving = 0;
+  const use = (value) => {
+    clearTimeout(saving);
+    set('scene', value);
+    mark();
+  };
+  const tile = (value, label, look, onclick = () => use(value())) => {
+    const b = h('button', { type: 'button', title: label, 'aria-label': label, onclick }, look);
+    tiles.push([b, value]);
+    return b;
+  };
+  const fill = (background) => h('i', { style: `background:${background}` });
+  const group = (label, ...content) => h('div', { class: 'swatches', role: 'group', 'aria-label': label }, ...content);
 
+  const { dawn, day, dusk, night } = SCENES;
+  const scenes = [['auto', 'Auto', `linear-gradient(100deg,${dawn.sky[2]},${day.sky[1]},${dusk.sky[2]},${night.sky[1]})`], ...Object.entries(SCENES).map(([id, s]) => [id, s.label, `linear-gradient(${s.sky.join(',')})`])]
+    .map(([id, label, look]) => {
+      const b = tile(() => id, label, fill(look));
+      b.append(label);
+      return b;
+    });
+  const ready = (list) => list.map(([label, ...colors]) => tile(() => colors.join(','), label, fill(fillOf(colors))));
+
+  // The person's own colors, one to three of them.
+  let mix = colorsOf(settings.mix) ?? ['#0a3d62'];
+  const mixed = tile(() => mix.join(','), 'Your colors', fill(fillOf(mix)));
+  const wells = h('div', { class: 'wells' });
+  const mixChanged = () => {
+    mixed.firstChild.style.background = fillOf(mix);
+    clearTimeout(saving);
+    saving = setTimeout(() => {
+      set('mix', mix.join(','));
+      use(mix.join(','));
+    }, 120);
+  };
+  const drawWells = () => wells.replaceChildren(
+    ...mix.map((color, i) => h('span', { class: 'well' },
+      h('input', { type: 'color', value: color, 'aria-label': `Color ${i + 1}`, oninput: (e) => {
+        mix[i] = e.target.value;
+        mixChanged();
+      } }),
+      mix.length > 1 ? iconButton('x', `Remove color ${i + 1}`, () => {
+        mix = mix.filter((_, k) => k !== i);
+        drawWells();
+        mixChanged();
+      }) : null)),
+    mix.length < MAX_COLORS ? h('button', { type: 'button', class: 'quiet', onclick: () => {
+      mix = [...mix, mix.at(-1) === '#ffffff' ? '#0a3d62' : '#ffffff'];
+      drawWells();
+      mixChanged();
+    } }, icon('plus'), 'Add color') : '');
+  drawWells();
+
+  const photo = tile(() => 'picture', 'Your picture', h('img', { alt: '', src: settings.picture ? pictureUrl(settings.picture) : null }));
+  photo.hidden = !settings.picture;
+  const chooser = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async () => {
+    const [file] = chooser.files;
+    chooser.value = '';
+    if (!file) return;
+    choose.disabled = true;
+    try {
+      await savePicture(await preparePicture(file));
+      set('picture', Date.now());
+      photo.firstChild.src = pictureUrl(settings.picture);
+      photo.hidden = false;
+      choose.lastChild.data = 'Change picture';
+      use('picture');
+    } catch (err) {
+      onfail(err);
+    } finally {
+      choose.disabled = false;
+    }
+  } });
+  const choose = h('button', { type: 'button', class: 'quiet', onclick: () => chooser.click() }, icon('image'), settings.picture ? 'Change picture' : 'Choose picture');
   swap(h('div', { class: 'scroll' },
     h('header', {}, h('h2', {}, 'Settings'), iconButton('x', 'Close (Esc)', close)),
     section('Text size',
@@ -38,11 +106,18 @@ export function openSettings({ settings, version, source, set, onkeys, oncheck }
       toggle('images', 'Always load remote images', 'Senders can see when you open their mail')),
     section('App',
       toggle('tray', 'Keep running in the tray', 'Closing the window leaves Drift next to the clock, still checking for mail'),
+      choice('trayCount', 'Number on the tray icon', 'New ones count until you open or point at them', [['new', 'New'], ['unread', 'All unread'], ['off', 'None']]),
       toggle('notifications', 'Notifications', 'When mail arrives and Drift is in the background'),
       toggle('notifyDetails', 'Show sender and subject', 'Turn off to keep notifications private'),
       toggle('updates', 'Update automatically', 'Gets new versions from GitHub in the background')),
-    section('Wallpaper', swatches),
+    section('Background',
+      h('h4', {}, 'Scenes'), group('Scenes', scenes),
+      h('h4', {}, 'Colors'), group('Colors', ready(COLORS)),
+      h('h4', {}, 'Gradients'), group('Gradients', ready(GRADIENTS)),
+      h('h4', {}, 'Your own colors', h('small', {}, 'Pick one, or up to three for a gradient')), h('div', { class: 'own' }, group('Your own colors', mixed), wells),
+      h('h4', {}, 'Your own picture', h('small', {}, 'Stays on this computer')), h('div', { class: 'own' }, group('Your own picture', photo), choose, chooser)),
     h('button', { type: 'button', class: 'quiet wide', 'data-in': true, onclick: () => { close(); onkeys(); } }, icon('key-round'), 'Encryption keys'),
     h('p', { class: 'version', 'data-in': true }, `Drift ${version}`, h('button', { type: 'button', class: 'quiet', onclick: (e) => oncheck(e.currentTarget) }, 'Check for updates'))));
+  mark();
   show();
 }

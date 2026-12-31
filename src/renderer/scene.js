@@ -1,4 +1,4 @@
-// The wallpaper: a lake between mountains, painted in code for four times of day.
+// The painted scenes: a lake between mountains, painted in code for four times of day.
 export const SCENES = {
   dawn: { label: 'Dawn', sky: ['#24365f', '#7a7fa8', '#f0b99b', '#ffdcb4'], sun: [0.68, 0.5, '#fff0cf', 0.95], far: '#a08fa9', near: '#1c2a3f', water: '#5d6d90', accent: '#ffc79a', stars: 0.12 },
   day: { label: 'Day', sky: ['#0d3f86', '#2c72b8', '#7fb4db', '#d3e6ee'], sun: [0.87, 0.17, '#ffffff', 0.55], far: '#7fa3bd', near: '#14323a', water: '#2a6a94', accent: '#ffd98a', stars: 0 },
@@ -63,7 +63,7 @@ function noise(x, y) {
 }
 const fbm = (x, y) => noise(x, y) * 0.55 + noise(x * 2.1 + 9, y * 2.1) * 0.28 + noise(x * 4.3 + 31, y * 4.3) * 0.17;
 
-function paint(ctx, w, h, p) {
+export function paintScene(ctx, w, h, p) {
   const rand = random(41);
   const horizon = Math.round(h * 0.64);
   const [sx, sy, sunColor, sunPower] = p.sun;
@@ -215,26 +215,4 @@ function paint(ctx, w, h, p) {
   shade.addColorStop(1, 'rgba(4,10,24,.35)');
   ctx.fillStyle = shade;
   ctx.fillRect(0, 0, w, h);
-}
-
-let current = null;
-
-export function showScene(canvas, name) {
-  const p = SCENES[name];
-  const w = Math.round(innerWidth * devicePixelRatio);
-  const h = Math.round(innerHeight * devicePixelRatio);
-  if (!w || !h || current === `${name} ${w} ${h}`) return canvas;
-  const swap = current && !current.startsWith(`${name} `);
-  current = `${name} ${w} ${h}`;
-  const next = document.createElement('canvas');
-  next.width = w;
-  next.height = h;
-  paint(next.getContext('2d'), w, h, p);
-  next.id = 'scene';
-  next.setAttribute('aria-hidden', 'true');
-  canvas.after(next);
-  document.documentElement.style.setProperty('--accent', p.accent);
-  if (swap) next.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 900, easing: 'ease-in-out' }).finished.finally(() => canvas.remove());
-  else canvas.remove();
-  return next;
 }

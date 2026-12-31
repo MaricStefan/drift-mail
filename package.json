@@ -1,7 +1,7 @@
 {
   "name": "drift-mail",
   "productName": "Drift Mail",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "A desktop email client with floating glass islands and spring motion.",
   "private": true,
   "type": "module",
@@ -10,7 +10,7 @@
     "start": "electron .",
     "demo": "node scripts/demo.js",
     "test": "node --test test/mail.test.js test/pgp.test.js test/preview.test.js",
-    "test:ui": "node test/ui.js && node test/preview.js && node test/options.js",
+    "test:ui": "node test/ui.js && node test/preview.js && node test/options.js && node test/background.js",
     "installer": "electron-builder --win nsis --x64 --publish never",
     "test:update": "node test/update.js"
   },

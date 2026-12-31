@@ -8,7 +8,7 @@ import { preview } from './preview.js';
 import { openKeys } from './keys.js';
 import { openSheet } from './sheet.js';
 import { Pill } from './pill.js';
-import { resolveScene, showScene } from './scene.js';
+import { showBackdrop } from './backdrop.js';
 import { openSettings } from './settings.js';
 
 const { mail } = window;
@@ -29,6 +29,7 @@ const state = {
   cursors: new Map(),
   leaving: new Set(), // keys being moved, hidden until the server confirms
   selected: null,
+  news: new Set(), // keys of new emails, highlighted until opened or pointed at
   picked: new Map(), // ticked messages: key -> { accountId, path, uid }
   anchor: null, // where a shift-click range starts
   whole: false, // the tick covers the whole folder, not only what is loaded
@@ -213,7 +214,7 @@ const rows = new Map();
 const marker = h('li', { class: 'marker', 'aria-hidden': 'true', hidden: true });
 const list = h('ul', { class: 'rows' }, marker);
 const note = h('p', { class: 'empty', hidden: true });
-const scroller = h('div', { class: 'scroller', onscroll: (e) => { if (e.target.scrollHeight - e.target.scrollTop - e.target.clientHeight < rowHeight() * 6) loadMore(); } }, list, note);
+const scroller = h('div', { class: 'scroller', onpointermove: (e) => point(e), onpointerleave: () => unpoint(), onscroll: (e) => { if (e.target.scrollHeight - e.target.scrollTop - e.target.clientHeight < rowHeight() * 6) loadMore(); } }, list, note);
 const heading = h('h2');
 const scopeLabel = h('span');
 const searchBox = h('input', { type: 'search', placeholder: 'Search', 'aria-label': 'Search mail', spellcheck: 'false' });
@@ -244,6 +245,33 @@ searchBox.addEventListener('keydown', (e) => {
 function drawListHead() {
   heading.textContent = state.folder.name ?? LABEL[state.folder.role];
   scopeLabel.textContent = state.folder.path ? accountOf(state.folder.accountId)?.email ?? '' : state.scope === 'all' ? (state.accounts.length > 1 ? 'All accounts' : state.accounts[0]?.email ?? '') : accountOf(state.scope)?.email ?? '';
+}
+
+function drawNews() {
+  for (const [key, row] of rows) row.classList.toggle('new', state.news.has(key));
+}
+
+/** Takes the highlight off an email, and the email off the count on the tray icon. */
+function notice(key) {
+  const item = state.items.get(key);
+  if (!item || !state.news.delete(key)) return;
+  drawNews();
+  mail.noticed(refOf(item));
+}
+
+// Pointing at a row has to be deliberate: the mouse rests there for a moment after really moving.
+let pointed = null;
+let resting = 0;
+function point(e) {
+  const key = e.target.closest?.('.row')?.dataset.key ?? null;
+  if (key === pointed || !(e.movementX || e.movementY)) return;
+  pointed = key;
+  clearTimeout(resting);
+  if (state.news.has(key)) resting = setTimeout(() => notice(key), 350);
+}
+function unpoint() {
+  pointed = null;
+  clearTimeout(resting);
 }
 
 function fillRow(row, item) {
@@ -304,6 +332,7 @@ function drawList({ entrance = false, quiet = false } = {}) {
   note.textContent = state.query ? `No messages match “${state.query}”.` : EMPTY[state.folder.role] ?? 'This folder is empty.';
   placeMarker(items);
   drawPicked();
+  drawNews();
 }
 
 /** The highlight glides between rows and stretches a little on the way. */
@@ -344,6 +373,7 @@ async function open(item, row = rows.get(keyOf(item))) {
   const key = keyOf(item);
   if (state.selected === key && reader) return;
   state.selected = key;
+  notice(key);
   placeMarker();
   row?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   drawRest();
@@ -987,7 +1017,7 @@ function applyLook() {
 
 function showSettings(source) {
   closePopover();
-  openSettings({ settings: state.settings, version: state.version, source, set: applySetting, oncheck: checkUpdate, onkeys: () => showKeys(source) });
+  openSettings({ settings: state.settings, version: state.version, source, set: applySetting, oncheck: checkUpdate, onkeys: () => showKeys(source), savePicture: mail.savePicture, onfail: (err) => fail('Picture not used', err) });
 }
 
 /* ---------- Accounts ---------- */
@@ -1036,9 +1066,8 @@ async function removeAccount(account) {
 
 /* ---------- Start ---------- */
 
-let canvas = $('#scene');
 function drawScene() {
-  canvas = showScene(canvas, resolveScene(state.settings.scene));
+  return showBackdrop(state.settings, (dark) => mail.titleButtons(dark));
 }
 
 function begin() {
@@ -1116,6 +1145,9 @@ const happen = (name, data) => {
   } else if (name === 'changed') {
     clearTimeout(settling);
     settling = setTimeout(() => { if (inInbox(data) && !state.query) refresh(); else countUnread(); }, 700);
+  } else if (name === 'news') {
+    state.news = new Set(data.map(keyOf));
+    drawNews();
   } else if (name === 'update-ready') {
     state.update = data;
     drawRest();
@@ -1155,8 +1187,9 @@ async function reveal(item) {
 
 document.documentElement.style.setProperty('--spring-ms', `${springs.snappy.duration}ms`);
 Object.assign(state, await mail.boot());
+state.news = new Set(state.news.map(keyOf));
 applyLook();
-drawScene();
+await drawScene();
 if (state.accounts.length) {
   begin();
   // Something chosen while the window was closed, such as a notification.

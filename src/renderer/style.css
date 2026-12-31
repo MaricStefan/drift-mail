@@ -4,6 +4,7 @@
   --text: #f4f8ff;
   --soft: rgba(226, 236, 252, .74);
   --tint: rgba(9, 22, 44, .5);
+  --dock-tint: rgba(9, 22, 44, .3);
   --fill: rgba(255, 255, 255, .1);
   --fill-strong: rgba(255, 255, 255, .17);
   --hair: rgba(255, 255, 255, .13);
@@ -38,6 +39,7 @@ h1, h2, h3 { font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sa
 #hello { position: fixed; left: calc(clamp(330px, 32vw, 420px) + 40px); right: 24px; top: 25%; text-align: center; text-shadow: 0 2px 22px rgba(0, 12, 34, .45); transition: opacity .3s, translate var(--gentle), scale var(--gentle); }
 #hello h1 { font-size: clamp(48px, 6.4vw, 88px); font-weight: 800; letter-spacing: -.035em; min-height: 1.15em; }
 #hello p { font-size: 20px; margin-top: 6px; }
+.light-back #hello { color: #10213c; text-shadow: none; }
 #hello.away { opacity: 0; translate: 0 -24px; scale: .94; }
 
 /* Stage */
@@ -126,7 +128,7 @@ button.chip:hover { background: var(--fill-strong); }
 
 /* Dock */
 #dock { position: fixed; left: 0; right: 0; bottom: 20px; display: flex; justify-content: center; align-items: center; gap: 10px; pointer-events: none; }
-#dock > * { pointer-events: auto; height: 52px; border-radius: 26px; background: rgba(9, 22, 44, .3); text-shadow: 0 1px 5px rgba(0, 10, 28, .5); flex: none; }
+#dock > * { pointer-events: auto; height: 52px; border-radius: 26px; background: var(--dock-tint); text-shadow: 0 1px 5px rgba(0, 10, 28, .5); flex: none; }
 #dock > button { transition: background .18s, translate var(--bouncy), scale var(--snappy); }
 #dock > button:hover, #dock > [aria-expanded="true"] { background: rgba(28, 52, 92, .42); }
 #dock > [aria-expanded="true"] { translate: 0 -4px; }
@@ -178,7 +180,21 @@ button.chip:hover { background: var(--fill-strong); }
 .wide.quiet { height: 40px; border-radius: 20px; }
 .folder-list { display: grid; gap: 2px; }
 .folder-list > small { color: var(--soft); padding: 8px 8px 2px; }
-.swatches { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 6px; }
+.swatches { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin-bottom: 6px; }
+.swatches img { display: block; width: 100%; height: 46px; border-radius: 14px; object-fit: cover; }
+.swatches [aria-pressed="true"] img { box-shadow: 0 0 0 2px var(--text); }
+.settings h4 { margin-top: 8px; font-size: 13.5px; font-weight: 500; }
+.settings h4 small { margin-left: 8px; color: var(--soft); font-size: 12.5px; font-weight: 400; }
+.own { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.own .swatches { margin: 0; }
+.own .swatches button { width: 96px; }
+.own .swatches:not(:has(button:not([hidden]))) { display: none; }
+.wells { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.well { display: flex; align-items: center; height: 40px; padding: 0 2px 0 5px; border-radius: 20px; background: var(--fill); }
+.well:has(input:only-child) { padding-right: 5px; }
+.well input { appearance: none; width: 44px; height: 30px; padding: 0; border: 0; background: none; cursor: pointer; }
+.well input::-webkit-color-swatch-wrapper { padding: 0; }
+.well input::-webkit-color-swatch { border: 1px solid rgba(255, 255, 255, .45); border-radius: 15px; }
 .swatches button { display: grid; justify-items: center; gap: 6px; font-size: 12.5px; }
 .swatches i { width: 100%; height: 46px; border-radius: 14px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .24); transition: scale var(--snappy), box-shadow .18s; }
 .swatches button:hover i { scale: 1.05; }
@@ -330,3 +346,9 @@ option { background: #16294a; color: var(--text); }
 .compact .snippet { display: none; }
 .compact .marker { height: 58px; }
 @media (max-width: 900px) { #hello { display: none; } }
+
+/* New emails glow until they are opened or pointed at. */
+.row .open::before { content: ""; position: absolute; inset: 2px 0 auto; height: 80px; border-radius: 18px; pointer-events: none; opacity: 0; background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 34%, transparent), color-mix(in srgb, var(--accent) 10%, transparent)); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 75%, transparent); transition: opacity .45s; }
+.row.new .open::before { opacity: 1; }
+.compact .row .open::before { height: 58px; }
+.row.new time { color: var(--accent); font-weight: 650; }

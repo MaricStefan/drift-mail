@@ -1,7 +1,7 @@
 import './lean.js';
-import { app, BrowserWindow, Notification, Menu, Tray, dialog, ipcMain, net, protocol, session, shell } from 'electron';
+import { app, BrowserWindow, Notification, Menu, dialog, ipcMain, net, protocol, session, shell } from 'electron';
 import { randomUUID } from 'node:crypto';
-import { readFile, stat, writeFile } from 'node:fs/promises';
+import { readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { basename, join, normalize, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { discover } from './discover.js';
@@ -9,8 +9,10 @@ import { MailAccount, friendly } from './mail.js';
 import { buildMessage, parseRecipients } from './outgoing.js';
 import { Keyring } from './pgp.js';
 import { decodeText, viewable } from './preview.js';
+import { News } from './news.js';
 import { PROVIDERS, buildAccount } from './providers.js';
 import { Store } from './store.js';
+import { TrayIcon } from './tray.js';
 import { Updates } from './updates.js';
 
 const folder = (path) => fileURLToPath(new URL(path, import.meta.url));
@@ -31,6 +33,9 @@ if (demo) app.setPath('userData', demo.profile);
 protocol.registerSchemesAsPrivileged([{ scheme: 'drift', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 app.setAppUserModelId('app.drift.mail');
 
+const MAX_PICTURE = 30 * 1024 * 1024;
+const pictureFile = () => join(app.getPath('userData'), 'background.jpg');
+
 let win = null;
 let store = null;
 let keyring = null;
@@ -40,6 +45,7 @@ let quitting = false;
 let waiting = null; // an event for a window that is still opening
 let release = 0;
 const accounts = new Map();
+const news = new News(accounts);
 const files = new Map(); // attachment id -> { filename, path | content, size }
 const outbox = new Map(); // send id -> { timer, run }
 
@@ -58,6 +64,7 @@ function start(account, password) {
   box.on('mail', (items) => {
     emit('mail', items);
     const unseen = items.filter((i) => !i.seen);
+    news.arrived(account.id, unseen.map((i) => i.uid));
     if (!unseen.length || !store.settings.notifications || win?.isFocused()) return;
     const [first] = unseen;
     const details = store.settings.notifyDetails;
@@ -70,8 +77,14 @@ function start(account, password) {
     });
     note.show();
   });
-  box.on('changed', () => emit('changed', account.id));
-  box.on('online', () => emit('online', account.id));
+  box.on('changed', () => {
+    emit('changed', account.id);
+    news.changed(account.id);
+  });
+  box.on('online', () => {
+    emit('online', account.id);
+    news.changed(account.id);
+  });
   box.on('offline', (message) => emit('offline', { id: account.id, message }));
   box.watch();
 }
@@ -128,6 +141,7 @@ async function saveText(name, text) {
 const api = {
   boot: () => ({
     waiting: takeWaiting(),
+    news: news.list,
     accounts: [...accounts.values()].map((b) => publicAccount(b.account)),
     settings: store.settings,
     version: app.getVersion(),
@@ -159,6 +173,7 @@ const api = {
   removeAccount(id) {
     get(id).close();
     accounts.delete(id);
+    news.forget(id);
     store.removeAccount(id);
   },
 
@@ -166,6 +181,7 @@ const api = {
   unread: (id) => get(id).unread(),
   list: (id, options) => get(id).list(options),
   all: (id, options) => get(id).all(options),
+  noticed: (ref) => news.noticed(ref),
   read: (ref) => get(ref.accountId).read(ref),
   setFlag: (ref, flag, on) => get(ref.accountId).setFlag(ref, flag, on),
   move: (ref, target) => get(ref.accountId).move(ref, target),
@@ -291,10 +307,18 @@ const api = {
     return { own, missing: await keyring.missing(people) };
   },
 
+  async savePicture(bytes) {
+    const data = Buffer.from(bytes);
+    if (data.length > MAX_PICTURE || data.readUIntBE(0, 3) !== 0xffd8ff) throw new Error('That picture could not be used.');
+    await writeFile(`${pictureFile()}.tmp`, data);
+    await rename(`${pictureFile()}.tmp`, pictureFile());
+  },
+  titleButtons: (dark) => win?.setTitleBarOverlay({ color: '#00000000', symbolColor: dark ? '#10213c' : '#ffffff', height: 40 }),
   setSetting(key, value) {
     store.set(key, value);
     if (key === 'updates') updates.enable(value);
     if (key === 'tray') drawTray();
+    if (key === 'trayCount') drawBadge();
     if (key === 'appSize') win?.webContents.setZoomFactor(appSize());
   },
 
@@ -308,7 +332,6 @@ const api = {
     updates.install();
   },
   badge: (count) => {
-    tray?.setToolTip(count ? `Drift Mail, ${count} unread` : 'Drift Mail');
     win?.setTitle(count ? `Drift Mail (${count})` : 'Drift Mail');
   },
 };
@@ -357,19 +380,27 @@ function drawTray() {
   if (!store.settings.tray) {
     tray?.destroy();
     tray = null;
+    drawBadge();
     return;
   }
-  if (tray) return;
-  tray = new Tray(join(RENDERER, 'icon.ico'));
-  tray.setToolTip('Drift Mail');
-  tray.setContextMenu(Menu.buildFromTemplate([
+  tray ??= new TrayIcon({ onopen: () => showWindow(), menu: [
     { label: 'Open Drift Mail', click: () => showWindow() },
     { label: 'New message', click: () => showWindow('compose') },
     { type: 'separator' },
     { label: 'Quit', click: () => app.quit() },
-  ]));
-  tray.on('click', () => showWindow());
+  ] });
+  drawBadge();
 }
+
+function drawBadge() {
+  const { trayCount } = store.settings;
+  news.countUnread = Boolean(tray) && trayCount === 'unread';
+  tray?.show({ new: news.list.length, unread: news.unread }[trayCount] ?? 0, trayCount);
+}
+news.on('change', () => {
+  emit('news', news.list);
+  drawBadge();
+});
 
 /** Once hidden for a while, the window is closed for real, which frees most of the memory. */
 async function releaseWindow() {
@@ -435,6 +466,7 @@ if (!demo && !app.requestSingleInstanceLock()) {
     Menu.setApplicationMenu(null);
     protocol.handle('drift', async (request) => {
       const { host, pathname } = new URL(request.url);
+      if (host === 'app' && pathname === '/background.jpg') return net.fetch(pathToFileURL(pictureFile()).href).catch(() => new Response('Not found', { status: 404 }));
       const library = host === 'viewer' && pathname.startsWith('/pdfjs/');
       const root = library ? ROOTS.pdfjs : Object.hasOwn(ROOTS, host) && host !== 'pdfjs' ? ROOTS[host] : null;
       const file = root && normalize(join(root, decodeURIComponent(library ? pathname.slice(6) : pathname)));
