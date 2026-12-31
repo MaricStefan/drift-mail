@@ -67,12 +67,14 @@ try {
   await page.getByText('Compact list').click();
   await page.getByRole('button', { name: 'Large', exact: true }).click();
   await page.keyboard.press('Escape');
+  await page.locator('.sheet').waitFor({ state: 'detached' });
+  await page.keyboard.press('Escape'); // on a small screen the list is hidden while an email is open
+  await page.locator('.reader').waitFor({ state: 'detached' });
   await open('Last one');
   assert.match(await inside.locator('html').evaluate((el) => getComputedStyle(el).filter), /invert/);
   assert.equal(await row('Last one').evaluate((el) => el.classList.contains('unseen')), true);
   await page.getByRole('button', { name: 'Mark read' }).click();
   await page.waitForFunction(() => ![...document.querySelectorAll('.row.unseen')].some((r) => r.textContent.includes('Last one')));
-  // On a small screen the list is hidden while an email is open.
   await page.keyboard.press('Escape');
   await page.locator('.reader').waitFor({ state: 'detached' });
   assert.equal(await row('Last one').evaluate((el) => el.offsetHeight), 62);
