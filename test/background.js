@@ -145,7 +145,6 @@ try {
   }, [color, dark]);
   const most = (c) => 'rgb'[c.indexOf(Math.max(...c))];
   const MAC = process.platform === 'darwin';
-  const scene = (value) => page.evaluate((v) => window.mail.setSetting('scene', v), value);
   await accent('c01030ff', true);
   await pick(MAC ? 'Mac colors' : 'Windows colors');
   assert.ok((await pixels()).every((c) => most(c) === 'r'), JSON.stringify(await pixels()));
@@ -173,14 +172,7 @@ try {
   await page.keyboard.press('Escape');
   await page.locator('.sheet').waitFor({ state: 'detached' });
   await settings();
-  if (MAC) {
-    // Hidden there, but the painting works the same.
-    assert.equal(await page.getByRole('button', { name: 'Desktop background' }).isVisible(), false);
-    await scene('desktop');
-    await page.reload();
-    await page.locator('.row').first().waitFor();
-    await settings();
-  } else await pick('Desktop background');
+  await pick('Desktop background'); // a Mac only offers this here, because the test supplies the desktop
   await wait(700);
   assert.ok(near((await pixels())[1], [0x1f, 0x8a, 0x3c]) && near((await pixels())[0], [0x8a, 0x8a, 0x8a]));
   assert.equal(most(await glass()), 'b', 'still the system color');
