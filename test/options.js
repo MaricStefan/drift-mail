@@ -142,7 +142,7 @@ try {
       assert.ok(await closed(), 'the second Discard closes the message');
     }
     console.log(`Reopened from the Dock ${back.length} times: ${[...new Set(back)].map((b) => `${b} ${back.filter((x) => x === b).length}`).join(', ')}; lost clicks: ${missed.length}`);
-    await press(await app.evaluate(({ app: a }) => a.name), 'Settings…');
+    await press('Stemail', 'Settings…');
     await page.getByText('Show in the menu bar').waitFor();
     await page.keyboard.press('Escape');
     assert.ok(await app.evaluate(({ Menu }) => Menu.getApplicationMenu().items.some((x) => x.role === 'editmenu')), 'copy and paste need the Edit menu');
