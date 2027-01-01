@@ -1,6 +1,6 @@
 # Drift Mail
 
-An email client for Windows, and in testing for macOS, with floating glass islands, a dock and spring motion. Works with Gmail, iCloud, Yahoo, AOL, Fastmail and any mailbox that offers IMAP and SMTP.
+An email client for Windows and macOS (beta), with floating glass islands, a dock and spring motion. Works with Gmail, iCloud, Yahoo, AOL, Fastmail and any mailbox that offers IMAP and SMTP.
 
 ```
 npm install
@@ -20,11 +20,11 @@ Run `Drift-Mail-Setup-<version>.exe`. It installs for the current user without a
 
 Drift updates itself from this repository's releases: it downloads new versions in the background and installs them when you click Restart or close the app. Turn this off under Settings, Update automatically. Remove Drift under Windows Settings, Apps. Updating and removing both keep your accounts and keys in `%APPDATA%/Drift Mail`; delete that folder too if you want them gone, after backing up any OpenPGP keys.
 
-### macOS (in testing)
+### macOS (beta)
 
-There is no release for macOS yet. Every push to the `macos` branch is tested on GitHub's Macs, and the run under Actions has the installer attached. One `.dmg` works on Apple and Intel Macs.
+The Mac version is tested on GitHub's Macs but is still new. It needs macOS 13 or newer, and one `.dmg` works on Apple and Intel Macs.
 
-Open the `.dmg` and drag Drift Mail to Applications. The app is not signed with a paid Apple certificate, so macOS blocks it the first time: open System Settings, Privacy & Security, scroll down and choose Open Anyway. For the same reason it cannot update itself; it tells you about a new version and opens the download page. After a new version, macOS may ask whether Drift may use its key in your Keychain. Choose Always Allow.
+Open `Drift-Mail-<version>.dmg` and drag Drift Mail to Applications. The app is not signed with a paid Apple certificate, so macOS blocks it the first time: open System Settings, Privacy & Security, scroll down and choose Open Anyway. For the same reason it cannot update itself; it tells you about a new version and opens the download page. After a new version, macOS may ask whether Drift may use its key in your Keychain. Choose Always Allow.
 
 Closing the window keeps Drift in the Dock, checking for mail. Quit it with `⌘Q`. Accounts and keys are in `~/Library/Application Support/Drift Mail`.
 
@@ -63,10 +63,10 @@ Drift speaks OpenPGP (PGP/MIME), so it works with Thunderbird, GnuPG and others.
 
 Pushing code does not reach users; publishing a release does.
 
-1. Raise the version: `npm version patch --no-git-tag-version`, then commit and push.
+1. Raise the version: `npm version patch --no-git-tag-version`, then commit and push to `main` and `macos`. Every push to `macos` tests the app on GitHub's Macs and attaches the Mac installer to the run under Actions.
 2. Run `npm test`, `npm run test:ui` and `npm run installer`.
 3. On GitHub, create a release with the tag `v<version>`, such as `v0.3.1`, matching `package.json`.
-4. Attach these three files from `dist/`, without renaming them: `Drift-Mail-Setup-<version>.exe`, `Drift-Mail-Setup-<version>.exe.blockmap` and `latest.yml`.
+4. Attach these files without renaming them. From `dist/`: `Drift-Mail-Setup-<version>.exe`, `Drift-Mail-Setup-<version>.exe.blockmap` and `latest.yml`. From the run's `mac-installer`: `Drift-Mail-<version>.dmg`, `Drift-Mail-<version>.dmg.blockmap` and `latest-mac.yml`. The run must say "Google sign-in: included".
 5. Publish it as the latest release, not as a draft or pre-release.
 
 Updates are not code-signed, so they are only as safe as the GitHub account that publishes them. Keep two-factor authentication on.
