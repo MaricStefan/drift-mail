@@ -1,4 +1,4 @@
-// Sign in with Google: the person signs in on Google's own page in their browser, and Drift gets a
+// Sign in with Google: the person signs in on Google's own page in their browser, and Stemail gets a
 // permission it can renew, never the password. Follows Google's guide for installed apps (PKCE, loopback address).
 import { createHash, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -38,7 +38,7 @@ async function ask(client, fields) {
 const until = (data) => Date.now() + (Number(data.expires_in) || 3600) * 1000;
 
 function page(words, more) {
-  return `<!doctype html><html lang="en"><meta charset="utf-8"><title>Drift Mail</title><body style="margin:0;height:100vh;display:grid;place-content:center;text-align:center;background:#0f1e3d;color:#f4f8ff;font:18px/1.5 'Segoe UI',system-ui,sans-serif"><h1 style="margin:0">${words}</h1><p>${more}</p></body></html>`;
+  return `<!doctype html><html lang="en"><meta charset="utf-8"><title>Stemail</title><body style="margin:0;height:100vh;display:grid;place-content:center;text-align:center;background:#0f1e3d;color:#f4f8ff;font:18px/1.5 'Segoe UI',system-ui,sans-serif"><h1 style="margin:0">${words}</h1><p>${more}</p></body></html>`;
 }
 
 /** Waits on this computer for the browser to come back from Google. */
@@ -56,7 +56,7 @@ async function listen(state, signal) {
       response.writeHead(404, headers).end();
       return;
     }
-    response.writeHead(200, headers).end(code ? page('Almost done', 'You can close this tab and go back to Drift.') : page('Nothing was changed', 'You can close this tab and go back to Drift.'));
+    response.writeHead(200, headers).end(code ? page('Almost done', 'You can close this tab and go back to Stemail.') : page('Nothing was changed', 'You can close this tab and go back to Stemail.'));
     if (code) settle.resolve(code);
     else settle.reject(plain(error === 'access_denied' ? 'Google sign-in was cancelled.' : `Google did not finish the sign-in (${error.slice(0, 80)}).`));
   });
@@ -97,7 +97,7 @@ export async function signIn(client, { open, signal, hint }) {
   })]);
   const data = await ask(client, { grant_type: 'authorization_code', code, code_verifier: verifier, redirect_uri: redirect });
   // Google lets people untick single permissions.
-  if (!String(data.scope ?? '').split(' ').includes(MAIL)) throw plain('Drift was not allowed to open your mail. Try again and tick the box for Gmail.');
+  if (!String(data.scope ?? '').split(' ').includes(MAIL)) throw plain('Stemail was not allowed to open your mail. Try again and tick the box for Gmail.');
   // The token came straight from Google over HTTPS, so its contents need no further check.
   const { email } = JSON.parse(Buffer.from(String(data.id_token).split('.')[1] ?? '', 'base64url').toString() || '{}');
   if (!email || !data.refresh_token) throw plain('Google did not finish the sign-in. Try again.');
@@ -120,7 +120,7 @@ export class GoogleToken {
   }
 
   async get() {
-    if (!this.#client) throw plain('This copy of Drift was built without Google sign-in.');
+    if (!this.#client) throw plain('This copy of Stemail was built without Google sign-in.');
     if (this.#access && Date.now() < this.#until - EARLY_MS) return this.#access;
     this.#renewing ??= ask(this.#client, { grant_type: 'refresh_token', refresh_token: this.#refresh }).then((data) => {
       this.#access = data.access_token;

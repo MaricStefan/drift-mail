@@ -28,7 +28,7 @@ try {
   let page;
   let shot;
   ({ app, page, shot } = await launch([]));
-  await page.getByRole('heading', { name: 'Welcome to Drift' }).waitFor();
+  await page.getByRole('heading', { name: 'Welcome to Stemail' }).waitFor();
   await pause(page);
   await shot('01-welcome');
   await page.getByRole('button', { name: 'Other' }).click();
@@ -56,7 +56,7 @@ try {
   await page.getByRole('button', { name: 'Accounts' }).click();
   await page.getByRole('button', { name: /^Remove mila/ }).click();
   await page.getByText('Remove?').click();
-  await page.getByRole('heading', { name: 'Welcome to Drift' }).waitFor();
+  await page.getByRole('heading', { name: 'Welcome to Stemail' }).waitFor();
   await app.close();
 
   ({ app, page, shot } = await launch(demo.accounts));

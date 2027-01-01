@@ -1,5 +1,5 @@
-// Remembers which emails are new: they arrived since Drift was set up and were not opened or pointed at yet.
-// Main keeps the list on disk, so it also covers mail that came while Drift was closed.
+// Remembers which emails are new: they arrived since Stemail was set up and were not opened or pointed at yet.
+// Main keeps the list on disk, so it also covers mail that came while Stemail was closed.
 import { EventEmitter } from 'node:events';
 
 const SETTLE = 700;

@@ -205,7 +205,7 @@ try {
   assert.equal(most(await glass()), 'r');
   await pick('Dusk');
   assert.notEqual(await css('--tint'), '');
-  await pick('Drift');
+  await pick('Stemail');
   assert.deepEqual(await glass(), [9, 22, 44]);
   assert.equal(await css('--accent'), '#ffb37a');
   assert.deepEqual(problems.filter((p) => !/404/.test(p)), []); // the picture deleted above

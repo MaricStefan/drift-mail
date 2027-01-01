@@ -16,7 +16,7 @@ export class TrayIcon {
 
   /** kind is the word for the tooltip: 'new' or 'unread'. */
   show(count, kind) {
-    const words = count ? `Drift Mail, ${count} ${kind} ${count === 1 ? 'email' : 'emails'}` : 'Drift Mail';
+    const words = count ? `Stemail, ${count} ${kind} ${count === 1 ? 'email' : 'emails'}` : 'Stemail';
     if (words === this.#words) return;
     this.#words = words;
     this.#tray.setImage(this.#picture(count));

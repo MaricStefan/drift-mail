@@ -107,8 +107,8 @@ function start(account, secret) {
     down.set(account.id, { id: account.id, message, again });
     emit('offline', down.get(account.id));
     if (!again || win?.isFocused()) return;
-    // Without this, someone who keeps Drift in the tray would just stop getting mail.
-    const note = new Notification({ title: 'Sign in to Google again', body: `Drift can’t get new mail for ${account.email}.` });
+    // Without this, someone who keeps Stemail in the tray would just stop getting mail.
+    const note = new Notification({ title: 'Sign in to Google again', body: `Stemail can’t get new mail for ${account.email}.` });
     note.on('click', () => showWindow());
     note.show();
   });
@@ -165,7 +165,7 @@ async function saveText(name, text) {
 }
 
 async function askGoogle(hint) {
-  if (!google) throw new Error('This copy of Drift was built without Google sign-in.');
+  if (!google) throw new Error('This copy of Stemail was built without Google sign-in.');
   signing?.abort();
   const mine = new AbortController();
   signing = mine;
@@ -332,7 +332,7 @@ const api = {
   async openAttachment(ref, index) {
     const file = await get(ref.accountId).attachment(ref, index);
     const found = viewable(file);
-    if (!found) throw new Error('Drift cannot show this kind of file.');
+    if (!found) throw new Error('Stemail cannot show this kind of file.');
     return { ...found, name: file.filename, ...(found.kind === 'text' ? decodeText(file.content) : { bytes: new Uint8Array(file.content) }) };
   },
 
@@ -408,11 +408,11 @@ const api = {
       return;
     }
     const results = await Promise.allSettled([...outbox.values()].map((o) => o.run()));
-    if (results.some((r) => r.status === 'rejected')) throw new Error('A message could not be sent, so Drift did not restart.');
+    if (results.some((r) => r.status === 'rejected')) throw new Error('A message could not be sent, so Stemail did not restart.');
     updates.install();
   },
   badge: (count) => {
-    win?.setTitle(count ? `Drift Mail (${count})` : 'Drift Mail');
+    win?.setTitle(count ? `Stemail (${count})` : 'Stemail');
   },
 };
 
@@ -478,7 +478,7 @@ function drawTray() {
     return;
   }
   tray ??= new TrayIcon({ onopen: () => showWindow(), menu: [
-    { label: 'Open Drift Mail', click: () => showWindow() },
+    { label: 'Open Stemail', click: () => showWindow() },
     { label: 'New message', click: () => showWindow('compose') },
     { type: 'separator' },
     { label: 'Quit', click: () => app.quit() },
@@ -521,7 +521,7 @@ function createWindow() {
     minWidth: 940,
     minHeight: 600,
     show: false,
-    title: 'Drift Mail',
+    title: 'Stemail',
     backgroundColor: '#0b1a30',
     icon: join(RENDERER, 'icon.ico'),
     titleBarStyle: 'hidden',
@@ -548,7 +548,7 @@ function createWindow() {
     release = setTimeout(releaseWindow, RELEASE_MS);
     if (MAC || store.settings.trayTold) return;
     store.set('trayTold', true);
-    const note = new Notification({ title: 'Drift is still running', body: 'Find it next to the clock. Right-click it there to quit.' });
+    const note = new Notification({ title: 'Stemail is still running', body: 'Find it next to the clock. Right-click it there to quit.' });
     note.on('click', () => showWindow());
     note.show();
   });
@@ -613,13 +613,13 @@ if (!demo && !app.requestSingleInstanceLock()) {
     updates = new Updates({ enabled: store.settings.updates, onready: (version) => emit('update-ready', version) });
     drawTray();
     createWindow();
-    if (keyTrouble) dialog.showErrorBox('Drift Mail', 'Your saved OpenPGP keys could not be read under this user account. They were left untouched.');
+    if (keyTrouble) dialog.showErrorBox('Stemail', 'Your saved OpenPGP keys could not be read under this user account. They were left untouched.');
     for (const account of store.accounts) {
       try {
         start(account, store.password(account.id));
       } catch {
         // The saved password cannot be read under this user account any more.
-        dialog.showErrorBox('Drift Mail', `The saved password for ${account.email} could not be read. Remove the account's entry and add it again.`);
+        dialog.showErrorBox('Stemail', `The saved password for ${account.email} could not be read. Remove the account's entry and add it again.`);
       }
     }
     for (const { password, ...account } of demo?.accounts ?? []) start(account, password);

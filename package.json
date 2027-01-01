@@ -1,7 +1,7 @@
 {
   "name": "drift-mail",
   "productName": "Drift Mail",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "A desktop email client with floating glass islands and spring motion.",
   "private": true,
   "type": "module",
@@ -39,7 +39,7 @@
   "author": "MaricStefan",
   "build": {
     "appId": "app.drift.mail",
-    "productName": "Drift Mail",
+    "productName": "Stemail",
     "directories": {
       "output": "dist"
     },
@@ -64,16 +64,16 @@
       "category": "public.app-category.productivity",
       "identity": "-",
       "hardenedRuntime": false,
-      "artifactName": "Drift-Mail-${version}.${ext}"
+      "artifactName": "Stemail-${version}.${ext}"
     },
     "nsis": {
       "oneClick": true,
       "perMachine": false,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Drift Mail",
+      "shortcutName": "Stemail",
       "deleteAppDataOnUninstall": false,
-      "artifactName": "Drift-Mail-Setup-${version}.${ext}"
+      "artifactName": "Stemail-Setup-${version}.${ext}"
     },
     "publish": {
       "provider": "github",

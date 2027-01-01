@@ -1,6 +1,6 @@
 # Encryption
 
-Drift speaks OpenPGP (PGP/MIME), so it works with Thunderbird, GnuPG and others. Open Settings, then Encryption keys, to create a key, import keys and back yours up.
+Stemail speaks OpenPGP (PGP/MIME), so it works with Thunderbird, GnuPG and others. Open Settings, then Encryption keys, to create a key, import keys and back yours up.
 
 - Encrypted mail hides the text, attachments and subject. Sender, recipients and time stay visible to mail servers.
 - Private keys are encrypted with Windows DPAPI, like passwords. Mail decrypts without asking for a passphrase, so anyone using your Windows session can read it.

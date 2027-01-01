@@ -117,7 +117,7 @@ test('announces new mail while idling', async (t) => {
   assert.ok((await box.list({})).items.some((i) => i.subject === 'Ping'));
 });
 
-test('finds mail that came while Drift was closed', async (t) => {
+test('finds mail that came while Stemail was closed', async (t) => {
   const { server, box } = await setup(t, bulk(3));
   const arrived = async (since) => {
     const again = new MailAccount(box.account, 'test-pass');

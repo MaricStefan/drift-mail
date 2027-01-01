@@ -82,7 +82,7 @@ async function restart() {
   } catch {
     return; // the composer explains why it could not save
   }
-  pill.show({ icon: 'refresh-cw', title: 'Updating', sub: 'Drift will reopen', spin: true, ms: 60000, replace: true });
+  pill.show({ icon: 'refresh-cw', title: 'Updating', sub: 'Stemail will reopen', spin: true, ms: 60000, replace: true });
   try {
     await mail.installUpdate();
   } catch (err) {
@@ -491,7 +491,7 @@ function warn(url, names) {
   pill.show({ icon: 'triangle-alert', title: `Opens ${names.real}`, sub: `Not ${names.shown}, as written`, tone: 'bad', ms: 9000, replace: true, action: { label: 'Open anyway', run: () => window.open(url) } });
 }
 
-/** Files Drift can show open on click, with a separate save button. Others are saved on click. */
+/** Files Stemail can show open on click, with a separate save button. Others are saved on click. */
 function fileChip(item, a, all) {
   const label = [a.name, h('small', {}, size(a.size))];
   if (!a.view) return h('button', { type: 'button', class: 'chip', title: `Save ${a.name}`, onclick: () => save(item, a) }, icon('download'), ...label);

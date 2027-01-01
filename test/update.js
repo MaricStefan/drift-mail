@@ -1,5 +1,6 @@
 // Builds two versions of a separately named app, installs the older one and lets it update itself
-// from a local server. The real Drift install is not touched. Windows only; takes a few minutes.
+// from a local server. The newer one also has a new name, as when Drift Mail became Stemail, and has to
+// keep the accounts. The real Stemail install is not touched. Windows only; takes a few minutes.
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createReadStream, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -12,7 +13,11 @@ import { demoMail } from './samples.js';
 const NAME = 'drift-update-test';
 const TITLE = 'Drift Update Test';
 const home = join(process.env.LOCALAPPDATA, 'Programs', NAME);
-const exe = join(home, `${TITLE}.exe`);
+const NEW_TITLE = 'Stemail Update Test';
+const oldExe = join(home, `${TITLE}.exe`);
+const newExe = join(home, `${NEW_TITLE}.exe`);
+let exe = oldExe;
+const link = (title) => join(process.env.APPDATA, 'Microsoft/Windows/Start Menu/Programs', `${title}.lnk`);
 const data = join(process.env.APPDATA, TITLE);
 const cache = join(process.env.LOCALAPPDATA, `${NAME}-updater`);
 const out = join('dist', 'update-test');
@@ -35,18 +40,18 @@ const server = createServer((req, res) => {
 server.listen(0, '127.0.0.1');
 await new Promise((r) => { server.once('listening', r); });
 
-function build(version) {
+function build(version, title) {
   const config = JSON.parse(readFileSync('package.json', 'utf8')).build;
   Object.assign(config, {
-    appId: `app.drift.${NAME}`, productName: TITLE, extraMetadata: { name: NAME, productName: TITLE, version },
+    appId: `app.drift.${NAME}`, productName: title, extraMetadata: { name: NAME, productName: TITLE, version },
     directories: { output: join(out, version) }, publish: { provider: 'generic', url: `http://127.0.0.1:${server.address().port}` },
   });
-  config.nsis = { ...config.nsis, shortcutName: TITLE, createDesktopShortcut: false };
+  config.nsis = { ...config.nsis, shortcutName: title, createDesktopShortcut: false };
   mkdirSync(out, { recursive: true });
   const file = join(out, `config-${version}.json`);
   writeFileSync(file, JSON.stringify(config));
   execFileSync(process.execPath, ['node_modules/electron-builder/cli.js', '--win', 'nsis', '--x64', '--publish', 'never', '--config', file], { stdio: 'ignore' });
-  return join(out, version, `Drift-Mail-Setup-${version}.exe`);
+  return join(out, version, `Stemail-Setup-${version}.exe`);
 }
 const installed = () => execFileSync('powershell', ['-NoProfile', '-Command', `(Get-Item '${exe}' -ErrorAction SilentlyContinue).VersionInfo.ProductVersion; exit 0`]).toString().trim();
 const running = () => execFileSync('powershell', ['-NoProfile', '-Command', `@(Get-Process | Where-Object { $_.Path -eq '${exe}' }).Count`]).toString().trim() !== '0';
@@ -64,15 +69,15 @@ assert.ok(!existsSync(home) && !existsSync(data), 'Left over from an earlier run
 let mailbox;
 try {
   console.log('Building two versions…');
-  const old = build('9.0.0');
-  build('9.0.1');
+  const old = build('9.0.0', TITLE);
+  build('9.0.1', NEW_TITLE);
   execFileSync(old, ['/S']);
   await until(() => existsSync(exe), 'first install');
   assert.match(installed(), /^9\.0\.0/);
 
   mailbox = await demoMail();
   let { app, page } = await launch();
-  await page.getByRole('heading', { name: 'Welcome to Drift' }).waitFor();
+  await page.getByRole('heading', { name: 'Welcome to Stemail' }).waitFor();
   // Switched off before the first check: nothing may be requested.
   await page.evaluate(() => window.mail.setSetting('updates', false));
   await sleep(14000);
@@ -98,9 +103,12 @@ try {
   await page.keyboard.press('ControlOrMeta+Enter');
   await page.getByText('Sending', { exact: true }).waitFor();
   await page.evaluate(() => { window.mail.installUpdate().catch(() => {}); });
+  exe = newExe;
   await until(() => installed().startsWith('9.0.1'), 'the update to install');
   await until(running, 'the app to reopen');
   assert.equal(mailbox.home.received.length, 1);
+  assert.ok(!existsSync(oldExe), 'the old program is gone');
+  assert.ok(existsSync(link(NEW_TITLE)) && !existsSync(link(TITLE)), 'one shortcut, with the new name');
   await app.close().catch(() => {});
   stop();
   await sleep(1500);
@@ -121,7 +129,8 @@ try {
   mailbox?.close();
   server.close();
   await sleep(1000);
-  const remover = join(home, `Uninstall ${TITLE}.exe`);
+  exe = existsSync(newExe) ? newExe : oldExe;
+  const remover = join(home, `Uninstall ${exe === newExe ? NEW_TITLE : TITLE}.exe`);
   if (existsSync(remover)) {
     spawn(remover, ['/S', '/currentuser']);
     await until(() => !existsSync(exe), 'uninstall').catch((e) => console.error(e.message));

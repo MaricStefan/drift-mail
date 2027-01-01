@@ -1,9 +1,10 @@
-<p align="center"><img src=".github/assets/logo.png" width="112" alt="Drift Mail logo"></p>
+<p align="center"><img src=".github/assets/logo.png" width="112" alt="Stemail logo"></p>
 
-<h1 align="center">Drift Mail</h1>
+<h1 align="center">Stemail</h1>
 
 <p align="center"><b>A calm, beautiful email app for your desktop.</b><br>
-Floating glass, soft motion, and text you can actually read.</p>
+Floating glass, soft motion, and text you can actually read.<br>
+<sub>Called Drift Mail before version 0.10.</sub></p>
 
 <p align="center">
   <a href="https://github.com/MaricStefan/drift-mail/releases/latest"><img src="https://img.shields.io/github/v/release/MaricStefan/drift-mail?label=version&color=b8436f" alt="Latest version"></a>
@@ -12,7 +13,7 @@ Floating glass, soft motion, and text you can actually read.</p>
   <a href="PRIVACY.md"><img src="https://img.shields.io/badge/telemetry-none-b8436f" alt="No telemetry"></a>
 </p>
 
-<p align="center"><img src=".github/assets/hero.webp" alt="Drift Mail with the inbox on the left and an open email on the right, over a mountain lake"></p>
+<p align="center"><img src=".github/assets/hero.webp" alt="Stemail with the inbox on the left and an open email on the right, over a mountain lake"></p>
 
 <div align="center">
 
@@ -20,8 +21,8 @@ Floating glass, soft motion, and text you can actually read.</p>
 
 | | File | Needs |
 | --- | --- | --- |
-| **Windows** | [Drift-Mail-Setup.exe](https://github.com/MaricStefan/drift-mail/releases/latest) | Windows 10 or 11 |
-| **Mac** (beta) | [Drift-Mail.dmg](https://github.com/MaricStefan/drift-mail/releases/latest) | macOS 13 or newer, Apple or Intel |
+| **Windows** | [Stemail-Setup.exe](https://github.com/MaricStefan/drift-mail/releases/latest) | Windows 10 or 11 |
+| **Mac** (beta) | [Stemail.dmg](https://github.com/MaricStefan/drift-mail/releases/latest) | macOS 13 or newer, Apple or Intel |
 
 Both are on the [latest release](https://github.com/MaricStefan/drift-mail/releases/latest) page, under **Assets**. [How to install](#installing)
 
@@ -29,12 +30,12 @@ Both are on the [latest release](https://github.com/MaricStefan/drift-mail/relea
 
 Works with **Gmail, iCloud, Yahoo, AOL, Fastmail** and any mailbox that offers IMAP and SMTP.
 
-## Why Drift
+## Why Stemail
 
-- **Your mail stays yours.** No account with us, no ads, no telemetry. Drift talks to your mail servers and nobody in between. [Privacy policy](PRIVACY.md)
+- **Your mail stays yours.** No account with us, no ads, no telemetry. Stemail talks to your mail servers and nobody in between. [Privacy policy](PRIVACY.md)
 - **Easy on the eyes.** Make emails larger with one button, enlarge the whole app, or turn white emails dark.
 - **One place for everything.** All your mailboxes in one list, or one at a time.
-- **Quick to sign in.** Gmail opens Google's own page in your browser, so Drift never sees your password.
+- **Quick to sign in.** Gmail opens Google's own page in your browser, so Stemail never sees your password.
 - **Quiet in the background.** It waits next to the clock and shows a large number when something new arrives.
 
 ## Features
@@ -42,7 +43,7 @@ Works with **Gmail, iCloud, Yahoo, AOL, Fastmail** and any mailbox that offers I
 <table>
   <tr>
     <td width="50%" valign="top"><img src=".github/assets/themes.webp" alt="The same inbox in purple, green, orange and pink"><br><b>Make it yours</b><br>Painted scenes that follow the time of day, plain colors, gradients, or your own picture. The whole app can take its colors from your background, or from Windows or macOS.</td>
-    <td width="50%" valign="top"><img src=".github/assets/tray.webp" alt="The Drift icon, and the numbers 3, 12 and 28 in its place"><br><b>A number you can read</b><br>The tray icon turns into the number of new emails, including those that came while Drift was closed.</td>
+    <td width="50%" valign="top"><img src=".github/assets/tray.webp" alt="The Stemail icon, and the numbers 3, 12 and 28 in its place"><br><b>A number you can read</b><br>The tray icon turns into the number of new emails, including those that came while Stemail was closed.</td>
   </tr>
   <tr>
     <td width="50%" valign="top"><img src=".github/assets/new.webp" alt="A new email highlighted at the top of the inbox"><br><b>New mail stands out</b><br>New emails are highlighted until you open or point at them.</td>
@@ -50,7 +51,7 @@ Works with **Gmail, iCloud, Yahoo, AOL, Fastmail** and any mailbox that offers I
   </tr>
   <tr>
     <td width="50%" valign="top"><img src=".github/assets/bulk.webp" alt="Several emails ticked in the list"><br><b>Tidy up in bulk</b><br>Tick many emails at once to archive, delete, move, star or mark them.</td>
-    <td width="50%" valign="top"><img src=".github/assets/pdf.webp" alt="A PDF opened inside Drift"><br><b>Open files inside the app</b><br>PDFs, pictures and text open without saving them first, in a frame that can’t reach your mail or the internet.</td>
+    <td width="50%" valign="top"><img src=".github/assets/pdf.webp" alt="A PDF opened inside Stemail"><br><b>Open files inside the app</b><br>PDFs, pictures and text open without saving them first, in a frame that can’t reach your mail or the internet.</td>
   </tr>
   <tr>
     <td width="50%" valign="top"><img src=".github/assets/encrypted.webp" alt="An encrypted and signed email, unlocked"><br><b>Encryption built in</b><br>OpenPGP messages that work with Thunderbird, GnuPG and others. <a href="docs/encryption.md">How it works</a></td>
@@ -62,21 +63,21 @@ Works with **Gmail, iCloud, Yahoo, AOL, Fastmail** and any mailbox that offers I
 
 ### Windows
 
-Run `Drift-Mail-Setup-<version>.exe`. It needs no admin rights and adds Start menu and desktop shortcuts. The installer is not code-signed, so Windows may show a warning. If it does, choose **More info**, then **Run anyway**.
+Run `Stemail-Setup-<version>.exe`. It needs no admin rights and adds Start menu and desktop shortcuts. The installer is not code-signed, so Windows may show a warning. If it does, choose **More info**, then **Run anyway**.
 
-Drift updates itself from this repository's releases when you click Restart or close the app. You can turn this off in Settings. Remove Drift under Windows Settings, Apps. Updating and removing both keep your accounts and keys in `%APPDATA%/Drift Mail`; delete that folder too if you want them gone, after backing up any OpenPGP keys.
+Stemail updates itself from this repository's releases when you click Restart or close the app. You can turn this off in Settings. Remove Stemail under Windows Settings, Apps. Updating and removing both keep your accounts and keys in `%APPDATA%/Drift Mail`; delete that folder too if you want them gone, after backing up any OpenPGP keys.
 
 ### macOS (beta)
 
 The Mac version is tested on GitHub's Macs but is still new. It needs macOS 13 or newer, and one `.dmg` works on Apple and Intel Macs.
 
-Open `Drift-Mail-<version>.dmg` and drag Drift Mail to Applications. The app is not signed with a paid Apple certificate, so macOS blocks it the first time: open System Settings, Privacy & Security, scroll down and choose Open Anyway. For the same reason it cannot update itself; it tells you about a new version and opens the download page. After a new version, macOS may ask whether Drift may use its key in your Keychain. Choose Always Allow.
+Open `Stemail-<version>.dmg` and drag Stemail to Applications. The app is not signed with a paid Apple certificate, so macOS blocks it the first time: open System Settings, Privacy & Security, scroll down and choose Open Anyway. For the same reason it cannot update itself; it tells you about a new version and opens the download page. After a new version, macOS may ask whether Stemail may use its key in your Keychain. Choose Always Allow.
 
-Closing the window keeps Drift in the Dock, checking for mail. Quit it with `⌘Q`. Accounts and keys are in `~/Library/Application Support/Drift Mail`.
+Closing the window keeps Stemail in the Dock, checking for mail. Quit it with `⌘Q`. Accounts and keys are in `~/Library/Application Support/Drift Mail`.
 
 ### Signing in
 
-Gmail signs in through Google's own page in your browser, so Drift never sees your password. iCloud, Yahoo, AOL and Fastmail need an **app password**; the sign-in form links to the right page. Outlook.com and Microsoft 365 only accept OAuth sign-in, which is not built yet.
+Gmail signs in through Google's own page in your browser, so Stemail never sees your password. iCloud, Yahoo, AOL and Fastmail need an **app password**; the sign-in form links to the right page. Outlook.com and Microsoft 365 only accept OAuth sign-in, which is not built yet.
 
 <details>
 <summary><b>Keyboard shortcuts</b></summary>

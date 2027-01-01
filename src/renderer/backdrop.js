@@ -130,7 +130,7 @@ export async function showBackdrop(settings, onlight, readLook) {
 
 /** Turns any picture the app can show into an upright JPEG no larger than a big screen needs. */
 export async function preparePicture(file) {
-  const bitmap = await createImageBitmap(file).catch(() => { throw new Error('Drift can’t open this file as a picture. Try a JPG or PNG.'); });
+  const bitmap = await createImageBitmap(file).catch(() => { throw new Error('Stemail can’t open this file as a picture. Try a JPG or PNG.'); });
   const k = Math.min(1, LARGEST / Math.max(bitmap.width, bitmap.height));
   const canvas = new OffscreenCanvas(Math.max(1, Math.round(bitmap.width * k)), Math.max(1, Math.round(bitmap.height * k)));
   const ctx = canvas.getContext('2d');

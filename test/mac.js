@@ -21,15 +21,15 @@ setTimeout(() => {
 }, 150_000);
 const folder = mkdtempSync(join(tmpdir(), 'drift-mac-'));
 const disk = join(folder, 'disk');
-run('hdiutil', 'attach', `dist/Drift-Mail-${version}.dmg`, '-nobrowse', '-readonly', '-mountpoint', disk);
-const home = join(folder, 'Drift Mail.app');
+run('hdiutil', 'attach', `dist/Stemail-${version}.dmg`, '-nobrowse', '-readonly', '-mountpoint', disk);
+const home = join(folder, 'Stemail.app');
 try {
   assert.ok(existsSync(join(disk, 'Applications')), 'a shortcut to drag the app onto');
-  run('ditto', join(disk, 'Drift Mail.app'), home);
+  run('ditto', join(disk, 'Stemail.app'), home);
 } finally {
   run('hdiutil', 'detach', disk, '-force');
 }
-const exe = join(home, 'Contents/MacOS/Drift Mail');
+const exe = join(home, 'Contents/MacOS/Stemail');
 run('codesign', '--verify', '--deep', '--strict', home);
 assert.deepEqual(run('lipo', '-archs', exe).split(' ').sort(), ['arm64', 'x86_64']);
 console.log('Needs macOS', run('defaults', 'read', join(home, 'Contents/Info.plist'), 'LSMinimumSystemVersion'), 'or newer');
@@ -39,10 +39,13 @@ app = await _electron.launch({ executablePath: exe, args: [`--user-data-dir=${jo
 try {
   const page = await app.firstWindow();
   stage = 'waiting for the welcome form';
-  await page.getByRole('heading', { name: 'Welcome to Drift' }).waitFor();
+  await page.getByRole('heading', { name: 'Welcome to Stemail' }).waitFor();
   assert.equal(await app.evaluate(({ app: a }) => a.getVersion()), version);
   stage = 'encrypting with the Keychain';
   assert.equal(await app.evaluate(({ safeStorage }) => safeStorage.decryptString(safeStorage.encryptString('kept safe'))), 'kept safe');
+  // The app's first name: another one would lock people out of the accounts they saved before it was renamed.
+  run('security', 'find-generic-password', '-s', 'Drift Mail Safe Storage');
+  assert.equal(await app.evaluate(({ app: a }) => a.name), 'Drift Mail');
   stage = 'checking for a new version';
   // The latest release may have no Mac file yet; that must read as "nothing new", not as an error.
   assert.ok(['current', 'ready'].includes((await page.evaluate(() => window.mail.checkUpdate())).state));

@@ -123,14 +123,14 @@ export function openSettings({ settings, version, source, set, savePicture, look
       toggle('compact', 'Compact list', 'Fits more emails by hiding the preview line'),
       toggle('images', 'Always load remote images', 'Senders can see when you open their mail')),
     section('App',
-      MAC ? toggle('tray', 'Show in the menu bar', 'Closing the window keeps Drift running either way')
-        : toggle('tray', 'Keep running in the tray', 'Closing the window leaves Drift next to the clock, still checking for mail'),
-      choice('trayCount', MAC ? 'Number on the Drift icon' : 'Number on the tray icon', 'New ones count until you open or point at them', [['new', 'New'], ['unread', 'All unread'], ['off', 'None']]),
-      toggle('notifications', 'Notifications', 'When mail arrives and Drift is in the background'),
+      MAC ? toggle('tray', 'Show in the menu bar', 'Closing the window keeps Stemail running either way')
+        : toggle('tray', 'Keep running in the tray', 'Closing the window leaves Stemail next to the clock, still checking for mail'),
+      choice('trayCount', MAC ? 'Number on the Stemail icon' : 'Number on the tray icon', 'New ones count until you open or point at them', [['new', 'New'], ['unread', 'All unread'], ['off', 'None']]),
+      toggle('notifications', 'Notifications', 'When mail arrives and Stemail is in the background'),
       toggle('notifyDetails', 'Show sender and subject', 'Turn off to keep notifications private'),
       MAC ? toggle('updates', 'Look for new versions', 'Checks GitHub in the background') : toggle('updates', 'Update automatically', 'Gets new versions from GitHub in the background')),
     section('Background',
-      choice('theme', 'App colors', 'Match background takes them from the picture or colors you choose below', [['drift', 'Drift'], ['back', 'Match background'], ['system', MAC ? 'Match Mac' : 'Match Windows']]),
+      choice('theme', 'App colors', 'Match background takes them from the picture or colors you choose below', [['drift', 'Stemail'], ['back', 'Match background'], ['system', MAC ? 'Match Mac' : 'Match Windows']]),
       h('h4', {}, 'Scenes'), group('Scenes', scenes),
       h('h4', {}, 'Colors'), group('Colors', ready(COLORS)),
       h('h4', {}, 'Gradients'), group('Gradients', ready(GRADIENTS)),
@@ -138,7 +138,7 @@ export function openSettings({ settings, version, source, set, savePicture, look
       h('h4', {}, 'Your own picture', h('small', {}, 'Stays on this computer')), h('div', { class: 'own' }, group('Your own picture', photo), choose, chooser),
       h('h4', {}, 'Your computer', h('small', {}, MAC ? 'Follows your Mac' : 'Follows Windows when you change it')), group('Your computer', system, desktop)),
     h('button', { type: 'button', class: 'quiet wide', 'data-in': true, onclick: () => { close(); onkeys(); } }, icon('key-round'), 'Encryption keys'),
-    h('p', { class: 'version', 'data-in': true }, `Drift ${version}`, h('button', { type: 'button', class: 'quiet', onclick: (e) => oncheck(e.currentTarget) }, 'Check for updates'))));
+    h('p', { class: 'version', 'data-in': true }, `Stemail ${version}`, h('button', { type: 'button', class: 'quiet', onclick: (e) => oncheck(e.currentTarget) }, 'Check for updates'))));
   mark();
   show();
 }

@@ -60,7 +60,7 @@ export function toneOf(colors) {
   return { hue: (Math.atan2(y, x) * 180 / Math.PI + 360) % 360, strength: Math.min(1, 0.35 + all / colors.length * 2) };
 }
 
-/** The glass color and highlight for a tone, both safe to read. No tone means Drift's own navy and gold. */
+/** The glass color and highlight for a tone, both safe to read. No tone means Stemail's own navy and gold. */
 export function paletteOf(tone) {
   if (!tone) return { tint: NAVY, accent: GOLD };
   if (!tone.strength) return { tint: [18, 21, 26], accent: '#e6ebf3' };

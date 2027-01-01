@@ -19,7 +19,7 @@ const token = { accessToken: 'none-yet', sessionTimeout: 3600 * 1000 };
 const from = { name: 'Ana', address: 'ana@example.test' };
 const mailbox = await startServer({ user: email, password: 'app-password', token, messages: [{ from, to: email, subject: 'Hello from Gmail', text: 'Hi', date: new Date() }] });
 
-// Google, as far as Drift can tell.
+// Google, as far as Stemail can tell.
 const google = { who: email, scope: 'openid email https://mail.google.com/', expires: 3600, revoked: false, calls: [], asked: null, made: 0 };
 const web = createServer(async (request, response) => {
   let body = '';
@@ -55,7 +55,7 @@ const launch = async (accounts = []) => {
 const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
 let app;
 let page;
-/** Does what the browser would: reads the address Drift opened, then comes back with an answer. */
+/** Does what the browser would: reads the address Stemail opened, then comes back with an answer. */
 const browser = async (answer = { code: 'good-code' }) => {
   let url = null;
   for (let i = 0; i < 60 && !url; i += 1) {
@@ -80,7 +80,7 @@ try {
   await wait(900);
   await page.screenshot({ path: 'shots/31-google.png' });
 
-  // Cancelled in Drift, refused at Google, the mail box left unticked, and an answer from a stranger.
+  // Cancelled in Stemail, refused at Google, the mail box left unticked, and an answer from a stranger.
   await start.click();
   const back = await browser(null);
   await page.getByRole('button', { name: 'Cancel' }).click();
@@ -127,7 +127,7 @@ try {
   assert.ok(google.made > made);
   await app.close();
 
-  // Withdrawn at Google: Drift says so, and signing in once brings the mail back.
+  // Withdrawn at Google: Stemail says so, and signing in once brings the mail back.
   google.revoked = true;
   token.accessToken = 'withdrawn';
   ({ app, page } = await launch());

@@ -22,7 +22,7 @@ export function openSheet({ providers, source, first, onadded }) {
   const { el, close, swap, show, shake } = modal({ label: 'Add account', source, closable: !first });
 
   const choose = () => swap(
-    h('header', { 'data-in': true }, h('h2', {}, first ? 'Welcome to Drift' : 'Add an account'), first ? null : h('button', { type: 'button', class: 'round', 'aria-label': 'Close', onclick: close }, icon('x'))),
+    h('header', { 'data-in': true }, h('h2', {}, first ? 'Welcome to Stemail' : 'Add an account'), first ? null : h('button', { type: 'button', class: 'round', 'aria-label': 'Close', onclick: close }, icon('x'))),
     h('p', { class: 'lead', 'data-in': true }, 'Choose where your mail lives.'),
     h('div', { class: 'tiles' }, Object.entries(providers).map(([id, p]) => h('button', { type: 'button', class: 'tile', 'data-in': true, onclick: () => (p.google ? withGoogle(id) : signIn(id)) },
       h('span', { class: 'mark', style: `--hue:${HUE[id]}` }, MARK[id]), p.name))),
@@ -59,7 +59,7 @@ export function openSheet({ providers, source, first, onadded }) {
     } }, field('Your name', { name: 'name', placeholder: 'Shown to people you write to' }), error, submit, other);
     swap(
       h('header', { 'data-in': true }, h('button', { type: 'button', class: 'round', 'aria-label': 'Back', onclick: () => { mail.cancelGoogle(); choose(); } }, icon('chevron-left')), h('h2', {}, providers[id].name)),
-      h('p', { class: 'lead', 'data-in': true }, 'Your browser opens Google’s own page. Sign in there as usual, then choose Allow. Drift never sees your password.'),
+      h('p', { class: 'lead', 'data-in': true }, 'Your browser opens Google’s own page. Sign in there as usual, then choose Allow. Stemail never sees your password.'),
       form,
     );
     form.elements.name.focus();

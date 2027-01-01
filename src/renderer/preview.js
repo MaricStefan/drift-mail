@@ -57,7 +57,7 @@ export function preview({ files, at, source, load, save }) {
     else if (type === 'note') note.textContent = String(e.data.text);
     else if (type === 'link') offer(String(e.data.url));
     else if (type === 'close') close();
-    else if (type === 'failed') problem('This file is damaged or uses something Drift cannot show.');
+    else if (type === 'failed') problem('This file is damaged or uses something Stemail cannot show.');
   }
 
   async function show() {

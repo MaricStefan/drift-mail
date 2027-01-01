@@ -173,7 +173,7 @@ try {
   // Closing hides at once and comes straight back.
   await close();
   assert.deepEqual(await windows(), [false]);
-  await choose('Open Drift Mail');
+  await choose('Open Stemail');
   assert.deepEqual(await windows(), [true]);
 
   // An open message being written keeps the window alive.
@@ -183,7 +183,7 @@ try {
   await close();
   await wait(33000);
   assert.deepEqual(await windows(), [false], 'kept while writing');
-  await choose('Open Drift Mail');
+  await choose('Open Stemail');
   assert.equal(await page.locator('.composer textarea').inputValue(), 'Not lost');
   await page.getByRole('button', { name: 'Discard' }).click();
   await page.locator('.composer').waitFor({ state: 'detached' });
@@ -200,9 +200,9 @@ try {
   const tip = () => app.evaluate(() => globalThis.tip);
   const tipIs = async (text) => { for (let i = 0; i < 40 && (await tip()) !== text; i += 1) await wait(150); assert.equal(await tip(), text); };
   await server.deliver({ from, to: 'me@example.test', subject: 'While away', text: 'Hi', date: new Date() });
-  await tipIs('Drift Mail, 1 new email');
+  await tipIs('Stemail, 1 new email');
   await server.deliver({ from, to: 'me@example.test', subject: 'Another', text: 'Hi', date: new Date() });
-  await tipIs('Drift Mail, 2 new emails');
+  await tipIs('Stemail, 2 new emails');
   if (MAC) assert.equal(await app.evaluate(({ app: a }) => a.dock.getBadge()), '2');
   const pictures = await app.evaluate(() => globalThis.pictures.slice(-2));
   assert.ok(pictures.every((p) => p.length > 300) && pictures[0] !== pictures[1], 'each count has its own picture');
@@ -213,7 +213,7 @@ try {
   const fresh = page.locator('.row.new');
   await page.locator('.row.new').filter({ hasText: 'While away' }).waitFor();
   assert.equal(await fresh.count(), 2, 'both highlighted, nothing else');
-  await tipIs('Drift Mail, 2 new emails'); // opening the window alone changes nothing
+  await tipIs('Stemail, 2 new emails'); // opening the window alone changes nothing
   await page.getByRole('button', { name: 'Discard' }).click();
   await page.locator('.composer').waitFor({ state: 'detached' });
   await wait(900);
@@ -228,32 +228,32 @@ try {
   await wait(500);
   assert.equal(await fresh.count(), 2);
   await page.mouse.move(...(await middle('Another')));
-  await tipIs('Drift Mail, 1 new email');
+  await tipIs('Stemail, 1 new email');
   assert.equal(await fresh.count(), 1);
   assert.equal(await page.locator('.row.unseen').filter({ hasText: 'Another' }).count(), 1, 'pointing does not mark as read');
   await page.locator('.row').filter({ hasText: 'While away' }).locator('.open').click();
-  await tipIs('Drift Mail');
+  await tipIs('Stemail');
   assert.equal(await fresh.count(), 0);
 
   // An email read on another device stops being new here.
   await server.deliver({ from, to: 'me@example.test', subject: 'Read on the phone', text: 'Hi', date: new Date() });
-  await tipIs('Drift Mail, 1 new email');
+  await tipIs('Stemail, 1 new email');
   await page.evaluate(async () => { const { uids, path } = await window.mail.all('a', { query: 'phone' }); await window.mail.setFlag({ accountId: 'a', path, uids }, 'seen', true); });
-  await tipIs('Drift Mail');
+  await tipIs('Stemail');
   await page.waitForFunction(() => !document.querySelector('.row.new'));
 
   await page.evaluate(() => window.mail.setSetting('trayCount', 'unread'));
   await wait(1500);
   const { uids: left } = await page.evaluate(() => window.mail.all('a', { unseen: true }));
   assert.ok(left.length > 0);
-  await tipIs(`Drift Mail, ${left.length} unread ${left.length === 1 ? 'email' : 'emails'}`);
+  await tipIs(`Stemail, ${left.length} unread ${left.length === 1 ? 'email' : 'emails'}`);
   await page.evaluate(() => window.mail.setSetting('trayCount', 'off'));
-  await tipIs('Drift Mail');
+  await tipIs('Stemail');
 
   // What was new stays new after a restart, together with what came in between.
   await page.evaluate(() => window.mail.setSetting('trayCount', 'new'));
   await server.deliver({ from, to: 'me@example.test', subject: 'Before closing', text: 'Hi', date: new Date() });
-  await tipIs('Drift Mail, 1 new email');
+  await tipIs('Stemail, 1 new email');
   await Promise.all([app.waitForEvent('close'), app.evaluate(() => { setTimeout(() => globalThis.trayItems.at(-1).click(), 50); })]);
   await server.deliver({ from, to: 'me@example.test', subject: 'Overnight', text: 'Hi', date: new Date() });
   ({ app, page } = await launch());

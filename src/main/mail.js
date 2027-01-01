@@ -139,7 +139,7 @@ export class MailAccount extends EventEmitter {
       secure: imap.security === 'tls',
       doSTARTTLS: imap.security === 'starttls' ? true : imap.security === 'none' ? false : undefined,
       auth: await this.#auth(user),
-      clientInfo: { name: 'Drift Mail' },
+      clientInfo: { name: 'Stemail' },
       logger: false,
       maxIdleTime: 5 * 60 * 1000,
       connectionTimeout: 20000,

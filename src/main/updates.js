@@ -1,5 +1,5 @@
 // Background updates from GitHub Releases. Only the installed app updates itself.
-// macOS only installs updates signed with a paid Apple certificate, so there Drift points to the download instead.
+// macOS only installs updates signed with a paid Apple certificate, so there Stemail points to the download instead.
 import { app } from 'electron';
 import updater from 'electron-updater';
 
