@@ -103,7 +103,17 @@ try {
     const press = (menu, item) => app.evaluate(({ Menu }, [m, i]) => { Menu.getApplicationMenu().items.find((x) => x.label === m).submenu.items.find((x) => x.label === i).click(); }, [menu, item]);
     // Repeated, because macOS does not always notice at once that the window is back, and then holds animations.
     const back = [];
-    for (let i = 0; i < 15; i += 1) {
+    const missed = [];
+    await page.evaluate(() => {
+      window.clicks = [];
+      for (const type of ['pointerdown', 'pointerup', 'click']) {
+        window.addEventListener(type, (e) => {
+          const on = e.target.closest?.('button')?.getAttribute('aria-label') ?? e.target.className ?? e.target.nodeName;
+          window.clicks.push({ type, on, x: Math.round(e.clientX), y: Math.round(e.clientY), at: Math.round(performance.now()) });
+        }, true);
+      }
+    });
+    for (let i = 0; i < 40; i += 1) {
       await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());
       assert.equal(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible()), false);
       await wait(i % 3 * 700);
@@ -115,10 +125,23 @@ try {
       ])));
       await press('File', 'New Message');
       await page.locator('.composer textarea').waitFor();
+      await page.evaluate(() => { window.clicks = []; });
       await page.getByRole('button', { name: 'Discard' }).click();
-      await page.locator('.composer').waitFor({ state: 'detached', timeout: 10000 });
+      const closed = () => page.locator('.composer').waitFor({ state: 'detached', timeout: 5000 }).then(() => true, () => false);
+      if (await closed()) continue;
+      const found = await page.evaluate(() => ({
+        clicks: window.clicks, now: Math.round(performance.now()), state: document.visibilityState, focus: document.hasFocus(),
+        button: document.querySelector('.composer [aria-label="Discard"]').getBoundingClientRect().toJSON(),
+        moving: document.querySelector('.composer').getAnimations().map((a) => [a.playState, a.pending, a.currentTime]),
+      }));
+      console.log('Still open after Discard:', JSON.stringify(found));
+      // A click that reached the button has to close the window. One that macOS or the test lost may be repeated.
+      assert.ok(!found.clicks.some((c) => c.type === 'click' && c.on === 'Discard'), 'Discard was clicked, but the message stayed open');
+      missed.push(i);
+      await page.getByRole('button', { name: 'Discard' }).click();
+      assert.ok(await closed(), 'the second Discard closes the message');
     }
-    console.log(`Reopened from the Dock ${back.length} times: ${[...new Set(back)].map((b) => `${b} ${back.filter((x) => x === b).length}`).join(', ')}`);
+    console.log(`Reopened from the Dock ${back.length} times: ${[...new Set(back)].map((b) => `${b} ${back.filter((x) => x === b).length}`).join(', ')}; lost clicks: ${missed.length}`);
     await press(await app.evaluate(({ app: a }) => a.name), 'Settings…');
     await page.getByText('Show in the menu bar').waitFor();
     await page.keyboard.press('Escape');
