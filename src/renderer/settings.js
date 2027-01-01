@@ -112,6 +112,26 @@ export function openSettings({ settings, version, source, set, savePicture, look
     }
   } });
   const choose = h('button', { type: 'button', class: 'quiet', onclick: () => chooser.click() }, icon('image'), settings.picture ? 'Change picture' : 'Choose picture');
+  // One kind of background at a time. Opening a tab changes nothing until something in it is picked.
+  const SYSTEM = MAC ? 'Mac' : 'Windows';
+  const panel = (...content) => h('div', { class: 'panel', role: 'tabpanel' }, ...content);
+  const panels = [
+    ['scenes', 'Scenes', panel(group('Scenes', scenes), h('p', { class: 'hint' }, 'Auto follows the time of day'))],
+    ['colors', 'Colors', panel(group('Colors', ready(COLORS)), group('Gradients', ready(GRADIENTS)), h('div', { class: 'own' }, group('Your own colors', mixed), wells), h('p', { class: 'hint' }, 'Or mix your own, with up to three colors'))],
+    ['picture', 'My picture', panel(h('div', { class: 'own' }, group('Your own picture', photo), choose, chooser), h('p', { class: 'hint' }, 'Your picture stays on this computer'))],
+    ['computer', SYSTEM, panel(group('Your computer', system, desktop), h('p', { class: 'hint' }, `Changes when you change it in ${MAC ? 'macOS' : 'Windows'}`))],
+  ];
+  const kindOf = (scene) => (scene === 'picture' ? 'picture' : ['system', 'desktop'].includes(scene) ? 'computer' : colorsOf(scene) ? 'colors' : 'scenes');
+  const tabs = h('div', { class: 'choice tabs', role: 'tablist', 'aria-label': 'Kind of background' }, panels.map(([id, label]) => h('button', { type: 'button', role: 'tab', onclick: () => openTab(id) }, label)));
+  const openTab = (id) => panels.forEach(([key, label, el], i) => {
+    el.hidden = key !== id;
+    el.setAttribute('aria-label', label);
+    tabs.children[i].setAttribute('aria-selected', String(key === id));
+  });
+  openTab(kindOf(settings.scene));
+  const match = h('label', { class: 'toggle' }, h('span', {}, 'Match the app to the background', h('small', {}, 'Panels and buttons take its colors')),
+    h('input', { type: 'checkbox', role: 'switch', checked: settings.theme !== 'drift', onchange: (e) => set('theme', e.target.checked ? 'back' : 'drift') }));
+
   swap(h('div', { class: 'scroll' },
     h('header', {}, h('h2', {}, 'Settings'), iconButton('x', 'Close (Esc)', close)),
     section('Text size',
@@ -130,13 +150,8 @@ export function openSettings({ settings, version, source, set, savePicture, look
       toggle('notifyDetails', 'Show sender and subject', 'Turn off to keep notifications private'),
       MAC ? toggle('updates', 'Look for new versions', 'Checks GitHub in the background') : toggle('updates', 'Update automatically', 'Gets new versions from GitHub in the background')),
     section('Background',
-      choice('theme', 'App colors', 'Match background takes them from the picture or colors you choose below', [['drift', 'Stemail'], ['back', 'Match background'], ['system', MAC ? 'Match Mac' : 'Match Windows']]),
-      h('h4', {}, 'Scenes'), group('Scenes', scenes),
-      h('h4', {}, 'Colors'), group('Colors', ready(COLORS)),
-      h('h4', {}, 'Gradients'), group('Gradients', ready(GRADIENTS)),
-      h('h4', {}, 'Your own colors', h('small', {}, 'Pick one, or up to three for a gradient')), h('div', { class: 'own' }, group('Your own colors', mixed), wells),
-      h('h4', {}, 'Your own picture', h('small', {}, 'Stays on this computer')), h('div', { class: 'own' }, group('Your own picture', photo), choose, chooser),
-      h('h4', {}, 'Your computer', h('small', {}, MAC ? 'Follows your Mac' : 'Follows Windows when you change it')), group('Your computer', system, desktop)),
+      tabs, ...panels.map(([, , panel]) => panel),
+      match),
     h('button', { type: 'button', class: 'quiet wide', 'data-in': true, onclick: () => { close(); onkeys(); } }, icon('key-round'), 'Encryption keys'),
     h('p', { class: 'version', 'data-in': true }, `Stemail ${version}`, h('button', { type: 'button', class: 'quiet', onclick: (e) => oncheck(e.currentTarget) }, 'Check for updates'))));
   mark();

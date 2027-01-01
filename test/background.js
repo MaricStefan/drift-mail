@@ -41,9 +41,21 @@ try {
   const tint = () => page.evaluate(() => Number(getComputedStyle(document.documentElement).getPropertyValue('--tint').match(/([\d.]+)\)/)[1]));
   const bright = () => page.evaluate(() => document.documentElement.classList.contains('light-back'));
   const settings = async () => { await page.getByRole('button', { name: 'Settings' }).click(); await page.locator('.settings').waitFor(); await wait(500); };
-  const pick = async (name) => { await page.getByRole('button', { name, exact: true }).click(); await wait(500); };
+  const tab = (name) => page.getByRole('tab', { name, exact: true }).click();
+  const KINDS = { Scenes: ['Dawn', 'Day', 'Dusk', 'Night'], 'My picture': ['Your picture'], [process.platform === 'darwin' ? 'Mac' : 'Windows']: ['Mac colors', 'Windows colors', 'Desktop background'] };
+  const pick = async (name) => {
+    await tab(Object.keys(KINDS).find((k) => KINDS[k].includes(name)) ?? 'Colors');
+    await page.getByRole('button', { name, exact: true }).click();
+    await wait(500);
+  };
+  const match = async (on) => { await page.getByRole('switch', { name: 'Match the app to the background' }).setChecked(on); await wait(500); };
 
   await settings();
+  assert.equal(await page.getByRole('tab', { selected: true }).textContent(), 'Scenes');
+  const before = await pixels();
+  await tab('Colors');
+  await wait(500);
+  assert.deepEqual(await pixels(), before, 'looking at a tab changes nothing');
   await pick('Wine');
   assert.ok((await pixels()).every((p) => near(p, [0x5e, 0x1f, 0x33])));
   assert.equal(await bright(), false);
@@ -85,6 +97,7 @@ try {
   const sideways = Buffer.concat([jpeg.subarray(0, 2), exif, jpeg.subarray(2)]);
   const input = page.locator('input[type=file]');
   await input.setInputFiles({ name: 'photo.jpg', mimeType: 'image/jpeg', buffer: sideways });
+  await tab('My picture');
   await page.getByRole('button', { name: 'Your picture', exact: true }).waitFor();
   await wait(1200);
   p = await pixels();
@@ -149,7 +162,7 @@ try {
   await pick(MAC ? 'Mac colors' : 'Windows colors');
   assert.ok((await pixels()).every((c) => most(c) === 'r'), JSON.stringify(await pixels()));
   assert.equal(await bright(), false);
-  await pick(MAC ? 'Match Mac' : 'Match Windows');
+  await match(true);
   assert.equal(most(await glass()), 'r');
   await accent('0040d0ff', false);
   await wait(1500);
@@ -175,8 +188,6 @@ try {
   await pick('Desktop background'); // a Mac only offers this here, because the test supplies the desktop
   await wait(700);
   assert.ok(near((await pixels())[1], [0x1f, 0x8a, 0x3c]) && near((await pixels())[0], [0x8a, 0x8a, 0x8a]));
-  assert.equal(most(await glass()), 'b', 'still the system color');
-  await pick('Match background');
   assert.equal(most(await glass()), 'g');
   await paint('#b02a1a');
   await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0].emit('focus'); });
@@ -198,6 +209,15 @@ try {
   const purple = await css('--accent');
   await page.locator('.settings .scroll').evaluate((el) => { el.scrollTop = 620; });
   await shot('35-own-picture');
+  for (const [name, file] of [['Scenes', '36-tab-scenes'], ['Colors', '37-tab-colors'], ['My picture', '38-tab-picture'], [MAC ? 'Mac' : 'Windows', '39-tab-computer']]) {
+    await tab(name);
+    await page.locator('.settings .scroll').evaluate((el) => { el.scrollTop = 620; });
+    await shot(file);
+  }
+  await page.keyboard.press('Escape');
+  await page.locator('.sheet').waitFor({ state: 'detached' });
+  await settings();
+  assert.equal(await page.getByRole('tab', { selected: true }).textContent(), 'My picture', 'opens at the kind in use');
   await own('#1f8a3c');
   assert.equal(most(await glass()), 'g', 'follows the next picture');
   assert.notEqual(await css('--accent'), purple);
@@ -205,7 +225,7 @@ try {
   assert.equal(most(await glass()), 'r');
   await pick('Dusk');
   assert.notEqual(await css('--tint'), '');
-  await pick('Stemail');
+  await match(false);
   assert.deepEqual(await glass(), [9, 22, 44]);
   assert.equal(await css('--accent'), '#ffb37a');
   assert.deepEqual(problems.filter((p) => !/404/.test(p)), []); // the picture deleted above

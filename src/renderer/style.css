@@ -184,8 +184,11 @@ button.chip:hover { background: var(--fill-strong); }
 .swatches { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin-bottom: 6px; }
 .swatches img { display: block; width: 100%; height: 46px; border-radius: 14px; object-fit: cover; }
 .swatches [aria-pressed="true"] img { box-shadow: 0 0 0 2px var(--text); }
-.settings h4 { margin-top: 8px; font-size: 13.5px; font-weight: 500; }
-.settings h4 small { margin-left: 8px; color: var(--soft); font-size: 12.5px; font-weight: 400; }
+.choice.tabs { display: flex; gap: 3px; margin-bottom: 12px; padding: 3px; border-radius: 19px; background: var(--fill); }
+.tabs button { flex: 1; }
+.settings .panel { margin-bottom: 10px; }
+.settings .panel[hidden] { display: none; }
+.settings .hint { margin: 8px 2px 0; color: var(--soft); font-size: 12.5px; }
 .own { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .own .swatches { margin: 0; }
 .own .swatches button { width: 96px; }
@@ -336,7 +339,7 @@ option { background: #16294a; color: var(--text); }
 .toggle .choice { display: flex; flex: none; white-space: nowrap; gap: 3px; padding: 3px; border-radius: 19px; background: var(--fill); }
 .choice button { height: 32px; padding: 0 13px; border-radius: 16px; font-size: 13.5px; }
 .choice button:hover { background: var(--fill); }
-.choice button[aria-pressed="true"] { background: #f4f8ff; color: #10213c; font-weight: 650; }
+.choice button:is([aria-pressed="true"], [aria-selected="true"]) { background: #f4f8ff; color: #10213c; font-weight: 650; }
 /* Large text or a small window: one thing at a time. */
 @media (max-width: 900px) {
   .list { width: auto; flex: 1; }

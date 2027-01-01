@@ -1,7 +1,7 @@
 {
   "name": "drift-mail",
   "productName": "Drift Mail",
-  "version": "0.10.0",
+  "version": "0.10.1",
   "description": "A desktop email client with floating glass islands and spring motion.",
   "private": true,
   "type": "module",

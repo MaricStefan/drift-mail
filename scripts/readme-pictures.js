@@ -30,7 +30,8 @@ try {
   for (const name of THEMES) {
     await page.getByRole('button', { name: 'Settings' }).click();
     await page.locator('.settings').waitFor();
-    await page.getByRole('button', { name: 'Match background', exact: true }).click();
+    await page.getByRole('switch', { name: 'Match the app to the background' }).setChecked(true);
+    await page.getByRole('tab', { name: 'Colors', exact: true }).click();
     await page.getByRole('button', { name, exact: true }).click();
     await wait(600);
     await page.keyboard.press('Escape');
