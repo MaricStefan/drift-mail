@@ -13,7 +13,7 @@ const noMacFile = (err) => err.code === 'ERR_UPDATER_CHANNEL_FILE_NOT_FOUND';
 export class Updates {
   ready = null; // version waiting to be installed, or on a Mac to be downloaded
   manual = process.platform === 'darwin';
-  page = 'https://github.com/MaricStefan/drift-mail/releases/latest';
+  page = 'https://github.com/MaricStefan/stemail/releases/latest';
   #on = false;
   #timers = [];
   #engine = null;

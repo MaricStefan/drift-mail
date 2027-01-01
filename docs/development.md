@@ -12,7 +12,9 @@ npm run installer:mac # on a Mac: builds dist/Stemail-<version>.dmg
 npm run test:mac  # on a Mac: checks that installer
 ```
 
-To make new pictures for the GitHub page, run `npm run test:ui` and then `node scripts/readme-pictures.js`.
+To make new pictures for the GitHub page, run `npm run test:ui` then `node scripts/readme-pictures.js` and `node scripts/readme-art.js`.
+
+This repository was called `drift-mail` until version 0.10.1. Older copies of the app still look for updates there and GitHub sends them here, so never create a new repository with the old name.
 
 ## Releasing an update
 

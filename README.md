@@ -1,34 +1,24 @@
-<p align="center"><img src=".github/assets/logo.png" width="112" alt="Stemail logo"></p>
-
-<h1 align="center">Stemail</h1>
-
-<p align="center"><b>A calm, beautiful email app for your desktop.</b><br>
-Floating glass, soft motion, and text you can actually read.<br>
-<sub>Called Drift Mail before version 0.10.</sub></p>
+<h1 align="center"><img src=".github/assets/banner.webp" alt="Stemail, a calm, beautiful email app for your desktop"></h1>
 
 <p align="center">
-  <a href="https://github.com/MaricStefan/drift-mail/releases/latest"><img src="https://img.shields.io/github/v/release/MaricStefan/drift-mail?label=version&color=b8436f" alt="Latest version"></a>
-  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-b8436f" alt="Windows 10 and 11">
-  <a href="#macos-beta"><img src="https://img.shields.io/badge/macOS-13%2B%20beta-b8436f" alt="macOS 13 or newer, beta"></a>
-  <a href="PRIVACY.md"><img src="https://img.shields.io/badge/telemetry-none-b8436f" alt="No telemetry"></a>
+  <a href="https://github.com/MaricStefan/stemail/releases/latest"><img src=".github/assets/get-windows.webp" width="280" alt="Download for Windows 10 or 11"></a>
+  &nbsp;
+  <a href="https://github.com/MaricStefan/stemail/releases/latest"><img src=".github/assets/get-mac.webp" width="280" alt="Download for Mac, macOS 13 or newer, beta"></a>
 </p>
 
-<p align="center"><img src=".github/assets/hero.webp" alt="Stemail with the inbox on the left and an open email on the right, over a mountain lake"></p>
+<p align="center"><sub>On the next page, under <b>Assets</b>, pick <b>Stemail-Setup.exe</b> for Windows or <b>Stemail.dmg</b> for Mac. <a href="#installing">How to install</a></sub></p>
 
-<div align="center">
+<p align="center">
+  <a href="https://github.com/MaricStefan/stemail/releases/latest"><img src="https://img.shields.io/github/v/release/MaricStefan/stemail?label=version&color=b8436f&style=flat-square" alt="Latest version"></a>
+  <a href="PRIVACY.md"><img src="https://img.shields.io/badge/telemetry-none-b8436f?style=flat-square" alt="No telemetry"></a>
+  <img src="https://img.shields.io/badge/ads-none-b8436f?style=flat-square" alt="No ads">
+</p>
 
-### Download
-
-| | File | Needs |
-| --- | --- | --- |
-| **Windows** | [Stemail-Setup.exe](https://github.com/MaricStefan/drift-mail/releases/latest) | Windows 10 or 11 |
-| **Mac** (beta) | [Stemail.dmg](https://github.com/MaricStefan/drift-mail/releases/latest) | macOS 13 or newer, Apple or Intel |
-
-Both are on the [latest release](https://github.com/MaricStefan/drift-mail/releases/latest) page, under **Assets**. [How to install](#installing)
-
-</div>
-
-Works with **Gmail, iCloud, Yahoo, AOL, Fastmail** and any mailbox that offers IMAP and SMTP.
+<p align="center">
+  <b>Floating glass, soft motion, and text you can actually read.</b><br>
+  Works with Gmail, iCloud, Yahoo, AOL, Fastmail and any mailbox that offers IMAP and SMTP.<br>
+  <sub>Called Drift Mail before version 0.10.</sub>
+</p>
 
 ## Why Stemail
 
@@ -58,6 +48,12 @@ Works with **Gmail, iCloud, Yahoo, AOL, Fastmail** and any mailbox that offers I
     <td width="50%" valign="top"><br><b>And the small things</b><ul><li>Warns you when a link names one site but opens another</li><li>Remote images stay off until you want them</li><li>Search, folders, stars and keyboard shortcuts</li><li>Notifications that can hide the sender and subject</li><li>Updates itself on Windows</li></ul></td>
   </tr>
 </table>
+
+## Also in your browser
+
+<a href="https://github.com/MaricStefan/stemail-extension"><img src=".github/assets/gmail-extension.webp" alt="Stemail for Gmail: a red 8 on the browser's toolbar, and the newest emails below it"></a>
+
+**[Stemail for Gmail](https://github.com/MaricStefan/stemail-extension)** is a tiny extension for Chrome, Edge and Firefox. It shows your unread Gmail on the toolbar and never asks for a password. It works without the app.
 
 ## Installing
 
@@ -99,4 +95,4 @@ Gmail signs in through Google's own page in your browser, so Stemail never sees 
 
 ## More
 
-[Privacy policy](PRIVACY.md) · [Encryption](docs/encryption.md) · [Building and releasing](docs/development.md) · [Report a problem](https://github.com/MaricStefan/drift-mail/issues)
+[Privacy policy](PRIVACY.md) · [Encryption](docs/encryption.md) · [Building and releasing](docs/development.md) · [Report a problem](https://github.com/MaricStefan/stemail/issues)

@@ -33,4 +33,4 @@ Removing an account in the app deletes its saved sign-in from your computer. To 
 
 ## Contact
 
-Questions: [open an issue on GitHub](https://github.com/MaricStefan/drift-mail/issues). Issues are public, so leave out personal details.
+Questions: [open an issue on GitHub](https://github.com/MaricStefan/stemail/issues). Issues are public, so leave out personal details.

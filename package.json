@@ -78,7 +78,7 @@
     "publish": {
       "provider": "github",
       "owner": "MaricStefan",
-      "repo": "drift-mail"
+      "repo": "stemail"
     }
   },
   "overrides": {
