@@ -151,7 +151,7 @@ try {
   await page.locator('.row').filter({ hasText: 'Invoice 2041' }).locator('.open').click();
   const link = page.frameLocator('.paper iframe').getByText('www.ledger.test/invoices');
   await link.hover();
-  assert.match(await page.locator('.address').textContent(), /login\.example\.test/);
+  await page.locator('.address').filter({ hasText: 'login.example.test' }).waitFor({ state: 'attached', timeout: 10_000 });
   await link.click();
   await page.getByText('Opens login.example.test').waitFor();
   await pause(page);
