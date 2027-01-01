@@ -1,6 +1,6 @@
 import { MAC, h, icon, iconButton, size } from './dom.js';
 import { glass } from './glass.js';
-import { animate, growFrom, shrink, stagger } from './motion.js';
+import { animate, growFrom, over, shrink, stagger } from './motion.js';
 
 const { mail } = window;
 const RECOVERY = 'drift.unsent';
@@ -206,11 +206,11 @@ function fly(el, pill) {
   const dy = b.top + b.height / 2 - (a.top + a.height / 2);
   el.style.transformOrigin = 'center';
   el.inert = true;
-  animate(el, [
+  over(animate(el, [
     { translate: '0 0', scale: '1', opacity: 1, easing: 'cubic-bezier(.3,0,.2,1)' },
     { translate: `${dx * 0.35}px ${dy * 0.1 - 24}px`, scale: '.5', opacity: 1, offset: 0.45, easing: 'cubic-bezier(.6,0,.9,.6)' },
     { translate: `${dx}px ${dy}px`, scale: '.05', opacity: 0.2 },
-  ], 'exit', { duration: 460, easing: 'linear', fill: 'forwards' }).finished.then(() => {
+  ], 'exit', { duration: 460, easing: 'linear', fill: 'forwards' })).then(() => {
     el.remove();
     pill.catch();
   });

@@ -1,6 +1,6 @@
 import { h } from './dom.js';
 import { glass } from './glass.js';
-import { animate, growFrom, shrink, stagger } from './motion.js';
+import { animate, growFrom, over, shrink, stagger } from './motion.js';
 
 /** A centred glass sheet over a dimmed wallpaper. swap() morphs it to new content. */
 export function modal({ label, source, closable = true, pane = false }) {
@@ -9,7 +9,7 @@ export function modal({ label, source, closable = true, pane = false }) {
   const back = pane ? h('div', { class: 'pane', 'aria-hidden': 'true' }) : null;
   const veil = h('div', { class: 'veil' });
   const close = () => {
-    veil.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 170 }).finished.then(() => veil.remove());
+    over(veil.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 170 })).then(() => veil.remove());
     removeEventListener('keydown', keys, true);
     shrink(el);
   };

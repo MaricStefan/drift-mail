@@ -40,7 +40,7 @@ jobs:
           failed=0
           for part in ui preview options background google; do
             if node "test/$part.js" > "$part.log" 2>&1; then
-              echo "::notice title=$part::$(tail -n 2 "$part.log" | tr '\n' ' ')"
+              echo "::notice title=$part::$(tail -n 3 "$part.log" | tr '\n' ' ')"
             else
               failed=1
               cat "$part.log"

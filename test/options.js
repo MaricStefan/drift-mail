@@ -79,17 +79,46 @@ try {
   await page.locator('.reader').waitFor({ state: 'detached' });
   assert.equal(await row('Last one').evaluate((el) => el.offsetHeight), 62);
   assert.ok(Math.abs((await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.getZoomFactor())) - 1.15) < 0.01);
+  const hold = () => page.evaluate(() => {
+    const real = Element.prototype.animate;
+    window.playAgain = () => { Element.prototype.animate = real; };
+    Element.prototype.animate = function paused(...args) { const a = real.apply(this, args); a.pause(); return a; };
+  });
+  // Things still close when the system has paused animations.
+  await page.getByRole('button', { name: 'Compose' }).click();
+  await page.locator('.composer textarea').waitFor();
+  await hold();
+  await page.getByRole('button', { name: 'Discard' }).click();
+  await page.locator('.composer').waitFor({ state: 'detached', timeout: 5000 });
+  await page.evaluate(() => window.playAgain());
+  await settings();
+  await page.locator('.sheet').waitFor();
+  await hold();
+  await page.keyboard.press('Escape');
+  await page.locator('.sheet').waitFor({ state: 'detached', timeout: 5000 });
+  await page.locator('.veil').waitFor({ state: 'detached', timeout: 5000 });
+  await page.evaluate(() => window.playAgain());
   // Without the tray, closing the window quits. On a Mac it hides, and a click on the Dock icon brings it back.
   if (MAC) {
-    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());
-    assert.equal(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible()), false);
-    await app.evaluate(({ app: a }) => { a.emit('activate', {}, false); });
-    assert.equal(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible()), true);
     const press = (menu, item) => app.evaluate(({ Menu }, [m, i]) => { Menu.getApplicationMenu().items.find((x) => x.label === m).submenu.items.find((x) => x.label === i).click(); }, [menu, item]);
-    await press('File', 'New Message');
-    await page.locator('.composer textarea').waitFor();
-    await page.getByRole('button', { name: 'Discard' }).click();
-    await page.locator('.composer').waitFor({ state: 'detached' });
+    // Repeated, because macOS does not always notice at once that the window is back, and then holds animations.
+    const back = [];
+    for (let i = 0; i < 15; i += 1) {
+      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());
+      assert.equal(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible()), false);
+      await wait(i % 3 * 700);
+      await app.evaluate(({ app: a }) => { a.emit('activate', {}, false); });
+      assert.equal(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible()), true);
+      back.push(await page.evaluate(() => Promise.race([
+        new Promise((r) => { requestAnimationFrame(() => r('drawing')); }),
+        new Promise((r) => { setTimeout(() => r(`${document.visibilityState}, not drawing`), 1000); }),
+      ])));
+      await press('File', 'New Message');
+      await page.locator('.composer textarea').waitFor();
+      await page.getByRole('button', { name: 'Discard' }).click();
+      await page.locator('.composer').waitFor({ state: 'detached', timeout: 10000 });
+    }
+    console.log(`Reopened from the Dock ${back.length} times: ${[...new Set(back)].map((b) => `${b} ${back.filter((x) => x === b).length}`).join(', ')}`);
     await press(await app.evaluate(({ app: a }) => a.name), 'Settings…');
     await page.getByText('Show in the menu bar').waitFor();
     await page.keyboard.press('Escape');

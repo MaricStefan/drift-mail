@@ -1,4 +1,5 @@
 // What fills the window behind the glass: a painted scene, one to three colors, or the person's own picture.
+import { over } from './motion.js';
 import { SCENES, paintScene, resolveScene } from './scene.js';
 
 export const COLORS = [['Midnight', '#0f1e3d'], ['Ocean', '#0e4d6e'], ['Forest', '#1d4a3a'], ['Plum', '#43265a'], ['Wine', '#5e1f33'], ['Graphite', '#2b2f36'], ['Sand', '#d9c7a8'], ['Mist', '#dfe7ef']];
@@ -128,7 +129,7 @@ export async function showBackdrop(settings, onlight) {
   }
   const old = document.querySelectorAll('canvas#scene');
   [...old].at(-1).after(next);
-  if (swap) next.animate([{ opacity: 0 }, { opacity: 1 }], { duration: colors ? 300 : 900, easing: 'ease-in-out' }).finished.finally(() => old.forEach((c) => c.remove()));
+  if (swap) over(next.animate([{ opacity: 0 }, { opacity: 1 }], { duration: colors ? 300 : 900, easing: 'ease-in-out' })).then(() => old.forEach((c) => c.remove()));
   else old.forEach((c) => c.remove());
 }
 

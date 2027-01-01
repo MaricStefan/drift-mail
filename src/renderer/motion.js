@@ -36,6 +36,14 @@ export function animate(el, frames, kind = 'bouncy', options = {}) {
   return el.animate(frames, { fill: 'backwards', ...timing, ...options, ...(reduced.matches ? { duration: 1, delay: 0 } : {}) });
 }
 
+/** Waits for an animation to end, but not forever: the system may pause animations in a window it takes for hidden. */
+export function over(animation) {
+  return Promise.race([
+    animation.finished.catch(() => {}),
+    new Promise((done) => { setTimeout(done, Number(animation.effect.getComputedTiming().endTime) + 400); }),
+  ]);
+}
+
 /** Grows an island out of a point, usually the centre of the button that opened it. */
 export function growFrom(el, source, kind = 'bouncy') {
   if (source) {
@@ -49,7 +57,7 @@ export function growFrom(el, source, kind = 'bouncy') {
 }
 
 export async function shrink(el, scale = 0.7) {
-  await animate(el, [{ scale: 1, opacity: 1 }, { scale, opacity: 0 }], 'exit', { fill: 'forwards' }).finished.catch(() => {});
+  await over(animate(el, [{ scale: 1, opacity: 1 }, { scale, opacity: 0 }], 'exit', { fill: 'forwards' }));
   el.remove();
 }
 
