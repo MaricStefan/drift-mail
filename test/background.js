@@ -1,6 +1,6 @@
 // Backgrounds: colors, gradients and the person's own picture, and whether text stays readable on them.
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import electronPath from 'electron';
@@ -149,7 +149,7 @@ try {
   await pick(MAC ? 'Mac colors' : 'Windows colors');
   assert.ok((await pixels()).every((c) => most(c) === 'r'), JSON.stringify(await pixels()));
   assert.equal(await bright(), false);
-  await pick(MAC ? 'From Mac' : 'From Windows');
+  await pick(MAC ? 'Match Mac' : 'Match Windows');
   assert.equal(most(await glass()), 'r');
   await accent('0040d0ff', false);
   await wait(1500);
@@ -176,7 +176,7 @@ try {
   await wait(700);
   assert.ok(near((await pixels())[1], [0x1f, 0x8a, 0x3c]) && near((await pixels())[0], [0x8a, 0x8a, 0x8a]));
   assert.equal(most(await glass()), 'b', 'still the system color');
-  await pick('From background');
+  await pick('Match background');
   assert.equal(most(await glass()), 'g');
   await paint('#b02a1a');
   await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0].emit('focus'); });
@@ -185,7 +185,24 @@ try {
   assert.equal(most(await glass()), 'r');
   await page.keyboard.press('Escape');
   await shot('34-desktop');
+  // The person's own picture gives the app its colors too, and so do the ready-made colors.
   await settings();
+  const own = async (color) => {
+    await paint(color);
+    await page.locator('input[type=file]').setInputFiles({ name: 'own.jpg', mimeType: 'image/jpeg', buffer: readFileSync(join(profile, 'desktop')) });
+    await wait(1800);
+  };
+  await own('#6a2fb0');
+  assert.ok(near((await pixels())[1], [0x6a, 0x2f, 0xb0]));
+  assert.equal(most(await glass()), 'b');
+  const purple = await css('--accent');
+  await page.locator('.settings .scroll').evaluate((el) => { el.scrollTop = 620; });
+  await shot('35-own-picture');
+  await own('#1f8a3c');
+  assert.equal(most(await glass()), 'g', 'follows the next picture');
+  assert.notEqual(await css('--accent'), purple);
+  await pick('Wine');
+  assert.equal(most(await glass()), 'r');
   await pick('Dusk');
   assert.notEqual(await css('--tint'), '');
   await pick('Drift');

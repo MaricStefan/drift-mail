@@ -130,13 +130,13 @@ export function openSettings({ settings, version, source, set, savePicture, look
       toggle('notifyDetails', 'Show sender and subject', 'Turn off to keep notifications private'),
       MAC ? toggle('updates', 'Look for new versions', 'Checks GitHub in the background') : toggle('updates', 'Update automatically', 'Gets new versions from GitHub in the background')),
     section('Background',
-      choice('theme', 'App colors', 'Glass, buttons and highlights', [['drift', 'Drift'], ['back', 'From background'], ['system', MAC ? 'From Mac' : 'From Windows']]),
-      h('h4', {}, 'Your computer', h('small', {}, MAC ? 'Follows your Mac' : 'Follows Windows when you change it')), group('Your computer', system, desktop),
+      choice('theme', 'App colors', 'Match background takes them from the picture or colors you choose below', [['drift', 'Drift'], ['back', 'Match background'], ['system', MAC ? 'Match Mac' : 'Match Windows']]),
       h('h4', {}, 'Scenes'), group('Scenes', scenes),
       h('h4', {}, 'Colors'), group('Colors', ready(COLORS)),
       h('h4', {}, 'Gradients'), group('Gradients', ready(GRADIENTS)),
       h('h4', {}, 'Your own colors', h('small', {}, 'Pick one, or up to three for a gradient')), h('div', { class: 'own' }, group('Your own colors', mixed), wells),
-      h('h4', {}, 'Your own picture', h('small', {}, 'Stays on this computer')), h('div', { class: 'own' }, group('Your own picture', photo), choose, chooser)),
+      h('h4', {}, 'Your own picture', h('small', {}, 'Stays on this computer')), h('div', { class: 'own' }, group('Your own picture', photo), choose, chooser),
+      h('h4', {}, 'Your computer', h('small', {}, MAC ? 'Follows your Mac' : 'Follows Windows when you change it')), group('Your computer', system, desktop)),
     h('button', { type: 'button', class: 'quiet wide', 'data-in': true, onclick: () => { close(); onkeys(); } }, icon('key-round'), 'Encryption keys'),
     h('p', { class: 'version', 'data-in': true }, `Drift ${version}`, h('button', { type: 'button', class: 'quiet', onclick: (e) => oncheck(e.currentTarget) }, 'Check for updates'))));
   mark();

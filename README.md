@@ -1,24 +1,70 @@
-# Drift Mail
+<p align="center"><img src=".github/assets/logo.png" width="112" alt="Drift Mail logo"></p>
 
-An email client for Windows and macOS (beta), with floating glass islands, a dock and spring motion. Works with Gmail, iCloud, Yahoo, AOL, Fastmail and any mailbox that offers IMAP and SMTP.
+<h1 align="center">Drift Mail</h1>
 
-```
-npm install
-npm run demo      # sample mail on local servers, no account needed
-npm start         # the real app
-npm test          # mail engine tests
-npm run test:ui   # drives the app and saves screenshots to shots/
-npm run test:update # installs and updates a separate test app (Windows)
-npm run installer # builds dist/Drift-Mail-Setup-<version>.exe
-npm run installer:mac # on a Mac: builds dist/Drift-Mail-<version>.dmg
-npm run test:mac  # on a Mac: checks that installer
-```
+<p align="center"><b>A calm, beautiful email app for your desktop.</b><br>
+Floating glass, soft motion, and text you can actually read.</p>
+
+<p align="center">
+  <a href="https://github.com/MaricStefan/drift-mail/releases/latest"><img src="https://img.shields.io/github/v/release/MaricStefan/drift-mail?label=version&color=b8436f" alt="Latest version"></a>
+  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-b8436f" alt="Windows 10 and 11">
+  <a href="#macos-beta"><img src="https://img.shields.io/badge/macOS-13%2B%20beta-b8436f" alt="macOS 13 or newer, beta"></a>
+  <a href="PRIVACY.md"><img src="https://img.shields.io/badge/telemetry-none-b8436f" alt="No telemetry"></a>
+</p>
+
+<p align="center"><img src=".github/assets/hero.webp" alt="Drift Mail with the inbox on the left and an open email on the right, over a mountain lake"></p>
+
+<div align="center">
+
+### Download
+
+| | File | Needs |
+| --- | --- | --- |
+| **Windows** | [Drift-Mail-Setup.exe](https://github.com/MaricStefan/drift-mail/releases/latest) | Windows 10 or 11 |
+| **Mac** (beta) | [Drift-Mail.dmg](https://github.com/MaricStefan/drift-mail/releases/latest) | macOS 13 or newer, Apple or Intel |
+
+Both are on the [latest release](https://github.com/MaricStefan/drift-mail/releases/latest) page, under **Assets**. [How to install](#installing)
+
+</div>
+
+Works with **Gmail, iCloud, Yahoo, AOL, Fastmail** and any mailbox that offers IMAP and SMTP.
+
+## Why Drift
+
+- **Your mail stays yours.** No account with us, no ads, no telemetry. Drift talks to your mail servers and nobody in between. [Privacy policy](PRIVACY.md)
+- **Easy on the eyes.** Make emails larger with one button, enlarge the whole app, or turn white emails dark.
+- **One place for everything.** All your mailboxes in one list, or one at a time.
+- **Quick to sign in.** Gmail opens Google's own page in your browser, so Drift never sees your password.
+- **Quiet in the background.** It waits next to the clock and shows a large number when something new arrives.
+
+## Features
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src=".github/assets/themes.webp" alt="The same inbox in purple, green, orange and pink"><br><b>Make it yours</b><br>Painted scenes that follow the time of day, plain colors, gradients, or your own picture. The whole app can take its colors from your background, or from Windows or macOS.</td>
+    <td width="50%" valign="top"><img src=".github/assets/tray.webp" alt="The Drift icon, and the numbers 3, 12 and 28 in its place"><br><b>A number you can read</b><br>The tray icon turns into the number of new emails, including those that came while Drift was closed.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src=".github/assets/new.webp" alt="A new email highlighted at the top of the inbox"><br><b>New mail stands out</b><br>New emails are highlighted until you open or point at them.</td>
+    <td width="50%" valign="top"><img src=".github/assets/reply.webp" alt="Writing a reply in a floating window"><br><b>Write with a way back</b><br>Replies float above your mail. After you send one, you have a few seconds to undo it.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src=".github/assets/bulk.webp" alt="Several emails ticked in the list"><br><b>Tidy up in bulk</b><br>Tick many emails at once to archive, delete, move, star or mark them.</td>
+    <td width="50%" valign="top"><img src=".github/assets/pdf.webp" alt="A PDF opened inside Drift"><br><b>Open files inside the app</b><br>PDFs, pictures and text open without saving them first, in a frame that can’t reach your mail or the internet.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src=".github/assets/encrypted.webp" alt="An encrypted and signed email, unlocked"><br><b>Encryption built in</b><br>OpenPGP messages that work with Thunderbird, GnuPG and others. <a href="docs/encryption.md">How it works</a></td>
+    <td width="50%" valign="top"><br><b>And the small things</b><ul><li>Warns you when a link names one site but opens another</li><li>Remote images stay off until you want them</li><li>Search, folders, stars and keyboard shortcuts</li><li>Notifications that can hide the sender and subject</li><li>Updates itself on Windows</li></ul></td>
+  </tr>
+</table>
 
 ## Installing
 
-Run `Drift-Mail-Setup-<version>.exe`. It installs for the current user without admin rights, adds Start menu and desktop shortcuts, and opens the app. The installer is not code-signed, so Windows may warn about an unknown publisher on other computers.
+### Windows
 
-Drift updates itself from this repository's releases: it downloads new versions in the background and installs them when you click Restart or close the app. Turn this off under Settings, Update automatically. Remove Drift under Windows Settings, Apps. Updating and removing both keep your accounts and keys in `%APPDATA%/Drift Mail`; delete that folder too if you want them gone, after backing up any OpenPGP keys.
+Run `Drift-Mail-Setup-<version>.exe`. It needs no admin rights and adds Start menu and desktop shortcuts. The installer is not code-signed, so Windows may show a warning. If it does, choose **More info**, then **Run anyway**.
+
+Drift updates itself from this repository's releases when you click Restart or close the app. You can turn this off in Settings. Remove Drift under Windows Settings, Apps. Updating and removing both keep your accounts and keys in `%APPDATA%/Drift Mail`; delete that folder too if you want them gone, after backing up any OpenPGP keys.
 
 ### macOS (beta)
 
@@ -28,55 +74,28 @@ Open `Drift-Mail-<version>.dmg` and drag Drift Mail to Applications. The app is 
 
 Closing the window keeps Drift in the Dock, checking for mail. Quit it with `⌘Q`. Accounts and keys are in `~/Library/Application Support/Drift Mail`.
 
-To include Google sign-in in builds made by GitHub, save the contents of `src/main/google.json` as a repository secret named `MY_SECRET`. Without it the build works, but has no Google sign-in and must not be released.
-
-## Signing in
+### Signing in
 
 Gmail signs in through Google's own page in your browser, so Drift never sees your password. iCloud, Yahoo, AOL and Fastmail need an **app password**; the sign-in form links to the right page. Outlook.com and Microsoft 365 only accept OAuth sign-in, which is not built yet.
 
-## Privacy
+<details>
+<summary><b>Keyboard shortcuts</b></summary>
+
+`J`/`K` move, `C` compose, `R` reply, `A` reply all, `F` forward, `E` archive, `Del` delete, `U` mark unread, `/` search, `X` select, `Ctrl+A` select all loaded, `Shift`/`Ctrl`+click select several, `Esc` clear or close, `Ctrl+Enter` send. On a Mac, use `⌘` instead of `Ctrl`; `⌘N` writes a message and `⌘,` opens Settings.
+
+</details>
+
+<details>
+<summary><b>Privacy and security in detail</b></summary>
 
 - Passwords are encrypted with Windows DPAPI in `%APPDATA%/Drift Mail/drift.json` (on macOS, with a key kept in the Keychain). Mail is not cached on disk, except the text of an unsent message, kept until it is sent, saved or discarded.
 - PDFs, pictures and text files open inside the app, without saving them first. They are shown by [PDF.js](https://mozilla.github.io/pdf.js/) and the browser engine in an isolated frame that cannot reach your mail or the internet. Scripts inside PDFs never run, and links ask before they open. Other files, such as Word documents, can be saved.
-- Easy to read: make emails larger with the A buttons, `Ctrl` and `+` or `-`, or `Ctrl` and the mouse wheel. Settings can enlarge the whole app and show emails on a dark background.
-- Your background: painted scenes that follow the time of day, plain colors, gradients of up to three colors you pick, your own picture, or your computer's own colors and (on Windows) desktop background. The app's glass and highlights can take their colors from the background or from Windows or macOS.
-- Optional tray icon: closing the window keeps Drift next to the clock, still checking for mail. The icon turns into a large red number when there are new emails, including those that came while Drift was closed. They are highlighted in the list until you open or point at them.
 - No telemetry. The app talks to your mail servers, checks GitHub for updates unless you turn that off (without a user ID), and, for custom domains, asks that domain for its server settings.
 - Message bodies run in a sandboxed frame without scripts, forms or web fonts. Remote images are off by default.
 - Links that name one site but open another are held until you confirm.
 
-## Encryption
+</details>
 
-Drift speaks OpenPGP (PGP/MIME), so it works with Thunderbird, GnuPG and others. Open Settings, then Encryption keys, to create a key, import keys and back yours up.
+## More
 
-- Encrypted mail hides the text, attachments and subject. Sender, recipients and time stay visible to mail servers.
-- Private keys are encrypted with Windows DPAPI, like passwords. Mail decrypts without asking for a passphrase, so anyone using your Windows session can read it.
-- Removing an account keeps its key on this computer, so old mail opens again if you add the account back. Delete keys on the keys screen first if you want them gone.
-- A saved key is only as trustworthy as where it came from. Compare the fingerprint with the person over another channel.
-- Search cannot look inside encrypted messages.
-
-## Shortcuts
-
-`J`/`K` move, `C` compose, `R` reply, `A` reply all, `F` forward, `E` archive, `Del` delete, `U` mark unread, `/` search, `X` select, `Ctrl+A` select all loaded, `Shift`/`Ctrl`+click select several, `Esc` clear or close, `Ctrl+Enter` send. On a Mac, use `⌘` instead of `Ctrl`; `⌘N` writes a message and `⌘,` opens Settings.
-
-## Releasing an update
-
-Pushing code does not reach users; publishing a release does.
-
-1. Raise the version: `npm version patch --no-git-tag-version`, then commit and push to `main` and `macos`. Every push to `macos` tests the app on GitHub's Macs and attaches the Mac installer to the run under Actions.
-2. Run `npm test`, `npm run test:ui` and `npm run installer`.
-3. On GitHub, create a release with the tag `v<version>`, such as `v0.3.1`, matching `package.json`.
-4. Attach these files without renaming them. From `dist/`: `Drift-Mail-Setup-<version>.exe`, `Drift-Mail-Setup-<version>.exe.blockmap` and `latest.yml`. From the run's `mac-installer`: `Drift-Mail-<version>.dmg`, `Drift-Mail-<version>.dmg.blockmap` and `latest-mac.yml`. The run must say "Google sign-in: included".
-5. Publish it as the latest release, not as a draft or pre-release.
-
-Updates are not code-signed, so they are only as safe as the GitHub account that publishes them. Keep two-factor authentication on.
-
-## Sign in with Google
-
-Drift can sign in to Gmail through the browser instead of with an app password. A build needs its own Google client for that:
-
-1. In [Google Cloud](https://console.cloud.google.com/), create a project and set up the Google Auth Platform with the audience **External**.
-2. Create a client of the type **Desktop app** and download its JSON file.
-3. Save it as `src/main/google.json`. Git ignores this file.
-
-Without the file, Drift still runs from source and offers app passwords only. `npm run installer` stops, because an update without it would lock people out of accounts they added with Google.
+[Privacy policy](PRIVACY.md) · [Encryption](docs/encryption.md) · [Building and releasing](docs/development.md) · [Report a problem](https://github.com/MaricStefan/drift-mail/issues)
