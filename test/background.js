@@ -1,17 +1,18 @@
 // Backgrounds: colors, gradients and the person's own picture, and whether text stays readable on them.
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import electronPath from 'electron';
 import { _electron } from 'playwright-core';
 import { demoMail } from './samples.js';
 
+const HIDDEN = Boolean(process.env.DRIFT_HIDDEN); // runs without showing its windows
 const demo = await demoMail();
 const profile = mkdtempSync(join(tmpdir(), 'drift-background-'));
 const problems = [];
 const launch = async () => {
-  const app = await _electron.launch({ executablePath: electronPath, args: ['.'], env: { ...process.env, DRIFT_DEMO: JSON.stringify({ profile, accounts: demo.accounts }) } });
+  const app = await _electron.launch({ executablePath: electronPath, args: ['.'], env: { ...process.env, DRIFT_DEMO: JSON.stringify({ profile, accounts: demo.accounts, desktop: join(profile, 'desktop'), hidden: HIDDEN }) } });
   const page = await app.firstWindow();
   page.on('pageerror', (e) => problems.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') problems.push(m.text()); });
@@ -23,7 +24,13 @@ let app;
 let page;
 try {
   ({ app, page } = await launch());
-  const shot = async (name) => { await wait(1200); await page.screenshot({ path: `shots/${name}.png` }); };
+  const shot = async (name) => {
+    await wait(1200);
+    if (!HIDDEN) return page.screenshot({ path: `shots/${name}.png` });
+    // Playwright waits for a frame that a hidden window never draws.
+    const data = await app.evaluate(async ({ BrowserWindow }) => (await BrowserWindow.getAllWindows()[0].webContents.capturePage(undefined, { stayHidden: true })).toPNG().toString('base64'));
+    return writeFileSync(`shots/${name}.png`, Buffer.from(data, 'base64'));
+  };
   /** The colors at the corners and middle, as #rrggbb. */
   const pixels = () => page.evaluate(() => {
     const c = [...document.querySelectorAll('canvas#scene')].at(-1);
@@ -127,6 +134,72 @@ try {
   await settings();
   await pick('Night');
   assert.equal(await tint(), 0.5);
+
+  // The computer's look: its accent color and desktop, and the app's own colors taken from either.
+  const css = (name) => page.evaluate((n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim(), name);
+  const glass = async () => (await css('--tint')).match(/[\d.]+/g).slice(0, 3).map(Number);
+  const accent = (color, dark) => app.evaluate(({ systemPreferences, nativeTheme }, [c, d]) => {
+    systemPreferences.getAccentColor = () => c;
+    nativeTheme.themeSource = d ? 'dark' : 'light';
+    nativeTheme.emit('updated');
+  }, [color, dark]);
+  const most = (c) => 'rgb'[c.indexOf(Math.max(...c))];
+  const MAC = process.platform === 'darwin';
+  const scene = (value) => page.evaluate((v) => window.mail.setSetting('scene', v), value);
+  await accent('c01030ff', true);
+  await pick(MAC ? 'Mac colors' : 'Windows colors');
+  assert.ok((await pixels()).every((c) => most(c) === 'r'), JSON.stringify(await pixels()));
+  assert.equal(await bright(), false);
+  await pick(MAC ? 'From Mac' : 'From Windows');
+  assert.equal(most(await glass()), 'r');
+  await accent('0040d0ff', false);
+  await wait(1500);
+  assert.ok((await pixels()).every((c) => most(c) === 'b'), 'follows a new accent color while running');
+  assert.equal(most(await glass()), 'b');
+  assert.equal(await bright(), true, 'pale when the system is light');
+  const preview = page.getByRole('button', { name: MAC ? 'Mac colors' : 'Windows colors' }).locator('i');
+  assert.equal(most((await preview.evaluate((el) => getComputedStyle(el).backgroundImage)).match(/\d+(?=[,)])/g).slice(0, 3).map(Number)), 'b', 'the preview follows too');
+  await page.locator('.settings .scroll').evaluate((el) => { el.scrollTop = 560; });
+  await shot('33-system');
+
+  const paint = async (color) => writeFileSync(join(profile, 'desktop'), Buffer.from(await page.evaluate(async (fill) => {
+    const c = new OffscreenCanvas(1600, 900);
+    const x = c.getContext('2d');
+    x.fillStyle = '#8a8a8a'; x.fillRect(0, 0, 1600, 900);
+    x.fillStyle = fill; x.fillRect(0, 300, 1600, 600);
+    return [...new Uint8Array(await (await c.convertToBlob({ type: 'image/jpeg' })).arrayBuffer())];
+  }, color)));
+  await paint('#1f8a3c');
+  await page.keyboard.press('Escape');
+  await page.locator('.sheet').waitFor({ state: 'detached' });
+  await settings();
+  if (MAC) {
+    // Hidden there, but the painting works the same.
+    assert.equal(await page.getByRole('button', { name: 'Desktop background' }).isVisible(), false);
+    await scene('desktop');
+    await page.reload();
+    await page.locator('.row').first().waitFor();
+    await settings();
+  } else await pick('Desktop background');
+  await wait(700);
+  assert.ok(near((await pixels())[1], [0x1f, 0x8a, 0x3c]) && near((await pixels())[0], [0x8a, 0x8a, 0x8a]));
+  assert.equal(most(await glass()), 'b', 'still the system color');
+  await pick('From background');
+  assert.equal(most(await glass()), 'g');
+  await paint('#b02a1a');
+  await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0].emit('focus'); });
+  await wait(1800);
+  assert.ok(near((await pixels())[1], [0xb0, 0x2a, 0x1a]), 'follows a new desktop picture');
+  assert.equal(most(await glass()), 'r');
+  await page.keyboard.press('Escape');
+  await shot('34-desktop');
+  await settings();
+  await pick('Dusk');
+  assert.notEqual(await css('--tint'), '');
+  await pick('Drift');
+  assert.deepEqual(await glass(), [9, 22, 44]);
+  assert.equal(await css('--accent'), '#ffb37a');
+  assert.deepEqual(problems.filter((p) => !/404/.test(p)), []); // the picture deleted above
   await app.close();
   app = null;
   console.log('Background checks passed.');

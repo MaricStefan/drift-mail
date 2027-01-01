@@ -1002,7 +1002,7 @@ function applySetting(key, value) {
     state.update = null;
     drawRest();
   }
-  if (key === 'scene') drawScene();
+  if (key === 'scene' || key === 'theme') drawScene();
   if (key === 'textSize') zoomEmail(value, false);
   if (key === 'emails') reopen();
   if (key === 'compact') {
@@ -1018,7 +1018,7 @@ function applyLook() {
 
 function showSettings(source) {
   closePopover();
-  openSettings({ settings: state.settings, version: state.version, source, set: applySetting, oncheck: checkUpdate, onkeys: () => showKeys(source), savePicture: mail.savePicture, onfail: (err) => fail('Picture not used', err) });
+  openSettings({ settings: state.settings, version: state.version, source, set: applySetting, oncheck: checkUpdate, onkeys: () => showKeys(source), savePicture: mail.savePicture, look: mail.look, onfail: (err) => fail('Picture not used', err) });
 }
 
 /* ---------- Accounts ---------- */
@@ -1079,7 +1079,7 @@ async function removeAccount(account) {
 /* ---------- Start ---------- */
 
 function drawScene() {
-  return showBackdrop(state.settings, (dark) => mail.titleButtons(dark));
+  return showBackdrop(state.settings, (dark) => mail.titleButtons(dark), mail.look);
 }
 
 function begin() {
@@ -1161,6 +1161,9 @@ const happen = (name, data) => {
   } else if (name === 'news') {
     state.news = new Set(data.map(keyOf));
     drawNews();
+  } else if (name === 'look') {
+    drawScene();
+    dispatchEvent(new Event('look'));
   } else if (name === 'update-ready') {
     state.update = data;
     drawRest();

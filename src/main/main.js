@@ -1,11 +1,12 @@
 import './lean.js';
-import { app, BrowserWindow, Notification, Menu, dialog, ipcMain, net, protocol, session, shell } from 'electron';
+import { app, BrowserWindow, Notification, Menu, dialog, ipcMain, nativeTheme, net, protocol, session, shell, systemPreferences } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { basename, join, normalize, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { discover } from './discover.js';
 import { GoogleToken, googleClient, sameMailbox, signIn } from './google.js';
+import { readLook } from './look.js';
 import { MailAccount, friendly } from './mail.js';
 import { buildMessage, parseRecipients } from './outgoing.js';
 import { Keyring } from './pgp.js';
@@ -383,6 +384,10 @@ const api = {
     await writeFile(`${pictureFile()}.tmp`, data);
     await rename(`${pictureFile()}.tmp`, pictureFile());
   },
+  look: async () => {
+    look = await readLook(demo?.desktop);
+    return look;
+  },
   // macOS draws its own buttons, which show up on any background.
   titleButtons: (dark) => MAC || win?.setTitleBarOverlay({ color: '#00000000', symbolColor: dark ? '#10213c' : '#ffffff', height: 40 }),
   setSetting(key, value) {
@@ -451,6 +456,20 @@ function showWindow(name, data) {
   }
 }
 
+let look = null; // what the window was last told about the computer's look
+let looking = 0;
+/** Tells the window when the accent color, dark mode or desktop changed, if it uses any of them. */
+function lookAgain() {
+  const { scene, theme } = store.settings;
+  if (!win || !(theme === 'system' || ['system', 'desktop'].includes(scene))) return;
+  clearTimeout(looking);
+  looking = setTimeout(async () => {
+    const before = JSON.stringify(look);
+    look = await readLook(demo?.desktop);
+    if (JSON.stringify(look) !== before) emit('look');
+  }, 400);
+}
+
 function drawTray() {
   if (!store.settings.tray) {
     tray?.destroy();
@@ -509,7 +528,9 @@ function createWindow() {
     ...(MAC ? { trafficLightPosition: { x: 20, y: 15 } } : { titleBarOverlay: { color: '#00000000', symbolColor: '#ffffff', height: 40 } }),
     webPreferences: { preload: fileURLToPath(new URL('./preload.cjs', import.meta.url)), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: true, zoomFactor: appSize() },
   });
-  win.once('ready-to-show', () => win.show());
+  if (!demo?.hidden) win.once('ready-to-show', () => win.show());
+  win.on('focus', lookAgain); // slideshows change the desktop without telling
+  if (process.platform === 'win32') win.hookWindowMessage(0x001a, lookAgain); // WM_SETTINGCHANGE, sent for a new desktop background
   win.on('page-title-updated', (e) => e.preventDefault());
   const mine = win;
   win.on('close', (e) => {
@@ -560,6 +581,10 @@ if (!demo && !app.requestSingleInstanceLock()) {
     Menu.setApplicationMenu(MAC ? macMenu(showWindow) : null);
     protocol.handle('drift', async (request) => {
       const { host, pathname } = new URL(request.url);
+      if (host === 'app' && pathname === '/desktop.jpg') {
+        if (!look?.desktop?.file) return new Response('Not found', { status: 404 });
+        return readFile(look.desktop.file).then((bytes) => new Response(bytes, { headers: { 'content-type': 'image/jpeg' } }), () => new Response('Not found', { status: 404 }));
+      }
       if (host === 'app' && pathname === '/background.jpg') return net.fetch(pathToFileURL(pictureFile()).href).catch(() => new Response('Not found', { status: 404 }));
       const library = host === 'viewer' && pathname.startsWith('/pdfjs/');
       const root = library ? ROOTS.pdfjs : Object.hasOwn(ROOTS, host) && host !== 'pdfjs' ? ROOTS[host] : null;
@@ -583,6 +608,8 @@ if (!demo && !app.requestSingleInstanceLock()) {
       keyring = new Keyring(() => { throw new Error('The saved keys could not be read, so key changes are off to protect them.'); });
       keyTrouble = true;
     }
+    nativeTheme.on('updated', lookAgain);
+    systemPreferences.on('accent-color-changed', lookAgain);
     updates = new Updates({ enabled: store.settings.updates, onready: (version) => emit('update-ready', version) });
     drawTray();
     createWindow();

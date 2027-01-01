@@ -1,10 +1,11 @@
 import { CTRL, MAC, h, icon, iconButton } from './dom.js';
 import { modal } from './modal.js';
 import { SCENES } from './scene.js';
-import { COLORS, GRADIENTS, MAX_COLORS, colorsOf, fillOf, pictureUrl, preparePicture } from './backdrop.js';
+import { COLORS, GRADIENTS, MAX_COLORS, colorsOf, desktopUrl, fillOf, pictureUrl, preparePicture } from './backdrop.js';
+import { systemColors } from './theme.js';
 
 /** The settings window. set(key, value) saves and applies one setting. */
-export function openSettings({ settings, version, source, set, savePicture, onkeys, oncheck, onfail }) {
+export function openSettings({ settings, version, source, set, savePicture, look, onkeys, oncheck, onfail }) {
   const { el, close, swap, show } = modal({ label: 'Settings', source });
   el.classList.add('settings');
 
@@ -41,6 +42,23 @@ export function openSettings({ settings, version, source, set, savePicture, onke
       b.append(label);
       return b;
     });
+  // The computer's own look, filled in once it is known. macOS does not tell what the desktop shows.
+  const system = tile(() => 'system', MAC ? 'Mac colors' : 'Windows colors', fill('var(--fill)'));
+  const desktop = tile(() => 'desktop', 'Desktop background', fill('var(--fill)'));
+  system.append(MAC ? 'Mac colors' : 'Windows colors');
+  desktop.append('Desktop background');
+  desktop.hidden = MAC;
+  const previews = (found) => {
+    system.firstChild.style.background = fillOf(systemColors(found));
+    if (found.desktop?.color) desktop.firstChild.replaceWith(fill(found.desktop.color));
+    else if (found.desktop) desktop.firstChild.replaceWith(h('img', { alt: '', src: desktopUrl(found.desktop.stamp) }));
+    desktop.hidden = !found.desktop;
+  };
+  const refresh = () => look().then(previews, () => { desktop.hidden = true; });
+  const changed = () => (el.isConnected ? refresh() : removeEventListener('look', changed));
+  addEventListener('look', changed);
+  refresh();
+
   const ready = (list) => list.map(([label, ...colors]) => tile(() => colors.join(','), label, fill(fillOf(colors))));
 
   // The person's own colors, one to three of them.
@@ -112,6 +130,8 @@ export function openSettings({ settings, version, source, set, savePicture, onke
       toggle('notifyDetails', 'Show sender and subject', 'Turn off to keep notifications private'),
       MAC ? toggle('updates', 'Look for new versions', 'Checks GitHub in the background') : toggle('updates', 'Update automatically', 'Gets new versions from GitHub in the background')),
     section('Background',
+      choice('theme', 'App colors', 'Glass, buttons and highlights', [['drift', 'Drift'], ['back', 'From background'], ['system', MAC ? 'From Mac' : 'From Windows']]),
+      h('h4', {}, 'Your computer', h('small', {}, MAC ? 'Follows your Mac' : 'Follows Windows when you change it')), group('Your computer', system, desktop),
       h('h4', {}, 'Scenes'), group('Scenes', scenes),
       h('h4', {}, 'Colors'), group('Colors', ready(COLORS)),
       h('h4', {}, 'Gradients'), group('Gradients', ready(GRADIENTS)),
