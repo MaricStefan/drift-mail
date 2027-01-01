@@ -7,16 +7,21 @@ import electronPath from 'electron';
 import { _electron } from 'playwright-core';
 import { SIZES, COLUMNS } from '../src/main/tray-sprite.js';
 
-const icon = readFileSync(new URL('../src/renderer/icon.ico', import.meta.url)).toString('base64');
+// The app icon holds a picture for each of these sizes.
+const ico = readFileSync(new URL('../src/renderer/icon.ico', import.meta.url));
+const icons = SIZES.map((size) => {
+  for (let at = 6; at < 6 + 16 * ico.readUInt16LE(4); at += 16) {
+    if (ico[at] === size) return ico.subarray(ico.readUInt32LE(at + 12), ico.readUInt32LE(at + 12) + ico.readUInt32LE(at + 8)).toString('base64');
+  }
+  throw new Error(`icon.ico has no ${size} pixel picture`);
+});
 const folder = mkdtempSync(join(tmpdir(), 'drift-icons-'));
 const main = join(folder, 'main.cjs');
 writeFileSync(main, "const { app, BrowserWindow } = require('electron'); app.whenReady().then(() => new BrowserWindow({ show: false }).loadURL('data:text/html,x'));");
 const app = await _electron.launch({ executablePath: electronPath, args: [main] });
 const page = await app.firstWindow();
-const url = await page.evaluate(async ({ icon: data, sizes, columns }) => {
-  const image = new Image();
-  image.src = `data:image/x-icon;base64,${data}`;
-  await image.decode();
+const url = await page.evaluate(async ({ icons: list, sizes, columns }) => {
+  const images = await Promise.all(list.map(async (data) => { const i = new Image(); i.src = `data:image/png;base64,${data}`; await i.decode(); return i; }));
   const cell = sizes.at(-1);
   const canvas = document.createElement('canvas');
   canvas.width = columns * cell;
@@ -24,11 +29,11 @@ const url = await page.evaluate(async ({ icon: data, sizes, columns }) => {
   const ctx = canvas.getContext('2d');
   ctx.imageSmoothingQuality = 'high';
   let top = 0;
-  for (const s of sizes) {
+  for (const [k, s] of sizes.entries()) {
     for (let n = 0; n < columns; n += 1) {
       const left = n * cell;
       if (!n) {
-        ctx.drawImage(image, left, top, s, s);
+        ctx.drawImage(images[k], left, top, s, s);
         continue;
       }
       // The number takes the whole icon: a badge in its corner is too small to read.
@@ -55,7 +60,7 @@ const url = await page.evaluate(async ({ icon: data, sizes, columns }) => {
     top += s;
   }
   return canvas.toDataURL('image/png');
-}, { icon, sizes: SIZES, columns: COLUMNS });
+}, { icons, sizes: SIZES, columns: COLUMNS });
 await app.close();
 rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
 writeFileSync(new URL('../src/main/tray.png', import.meta.url), Buffer.from(url.split(',')[1], 'base64'));
