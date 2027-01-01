@@ -47,6 +47,15 @@ export class Store {
     this.#save();
   }
 
+  /** Where new mail starts for an account: { validity, uid, fresh }. */
+  place(id) { return this.#data.places?.[id] ?? null; }
+
+  setPlace(id, place) {
+    if (JSON.stringify(this.place(id)) === JSON.stringify(place)) return;
+    this.#data.places = { ...this.#data.places, [id]: place };
+    this.#save();
+  }
+
   updateAccount(account, password) {
     if (!safeStorage.isEncryptionAvailable()) throw new Error('This computer could not encrypt the sign-in, so it was not saved.');
     this.#data.accounts = this.#data.accounts.map((a) => (a.id === account.id ? { ...account, secret: safeStorage.encryptString(password).toString('base64') } : a));
@@ -55,6 +64,7 @@ export class Store {
 
   removeAccount(id) {
     this.#data.accounts = this.#data.accounts.filter((a) => a.id !== id);
+    delete this.#data.places?.[id];
     this.#save();
   }
 

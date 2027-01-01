@@ -117,6 +117,36 @@ test('announces new mail while idling', async (t) => {
   assert.ok((await box.list({})).items.some((i) => i.subject === 'Ping'));
 });
 
+test('finds mail that came while Drift was closed', async (t) => {
+  const { server, box } = await setup(t, bulk(3));
+  const arrived = async (since) => {
+    const again = new MailAccount(box.account, 'test-pass');
+    const missed = [];
+    const told = [];
+    again.on('missed', (uids) => missed.push(...uids));
+    again.on('mail', (m) => told.push(...m));
+    const placed = once(again, 'place', { signal: AbortSignal.timeout(5000) });
+    again.watch(since);
+    const [place] = await placed;
+    await new Promise((r) => setTimeout(r, 200));
+    again.close();
+    assert.deepEqual(told, [], 'no notification for old mail');
+    return { missed, place };
+  };
+  const first = await arrived(null);
+  assert.deepEqual(first.missed, [], 'mail from before the first start is not new');
+  await server.deliver({ from, to: 'me@example.test', subject: 'Overnight', text: 'hi' });
+  await server.deliver({ from, to: 'me@example.test', subject: 'Read on the phone', text: 'hi' });
+  const items = (await box.list({})).items;
+  const uid = (subject) => items.find((i) => i.subject === subject).uid;
+  await box.setFlag({ path: 'INBOX', uid: uid('Read on the phone') }, 'seen', true);
+  const old = Math.min(...items.map((i) => i.uid));
+  const second = await arrived({ ...first.place, fresh: [old] });
+  assert.deepEqual(second.missed, [old, uid('Overnight')], 'what was still new, and what came since');
+  assert.deepEqual((await arrived({ ...second.place, fresh: [] })).missed, []);
+  assert.deepEqual((await arrived({ ...first.place, validity: 'other', fresh: [old] })).missed, [], 'a renumbered mailbox starts over');
+});
+
 test('rejects bad recipients and unsafe servers', () => {
   assert.throws(() => parseRecipients('Ana', 'To'), /not an email address/);
   assert.equal(parseRecipients('a@b.co; c@d.co', 'To').length, 2);

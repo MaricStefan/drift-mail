@@ -2,7 +2,7 @@ import { CTRL, MAC, avatar, h, icon, iconButton, nameOf, shortDate, size, wheelS
 import { closeComposer, openComposer, recovered } from './composer.js';
 import { frameFor, hasRemote } from './message.js';
 import { glass } from './glass.js';
-import { animate, growFrom, over, shrink, springs, stagger } from './motion.js';
+import { animate, ended, growFrom, shrink, springs, stagger } from './motion.js';
 import { closePopover, togglePopover } from './popover.js';
 import { preview } from './preview.js';
 import { openKeys } from './keys.js';
@@ -311,7 +311,7 @@ function drawList({ entrance = false, quiet = false } = {}) {
     rows.delete(key);
     row.classList.add('leaving');
     row.inert = true;
-    over(animate(row, [{ height: `${rowHeight()}px`, opacity: 1, translate: '0 0' }, { opacity: 0, translate: '46px 0', offset: 0.5 }, { height: 0, opacity: 0, translate: '46px 0' }], 'exit', { duration: 300, fill: 'forwards' })).then(() => row.remove());
+    ended(animate(row, [{ height: `${rowHeight()}px`, opacity: 1, translate: '0 0' }, { opacity: 0, translate: '46px 0', offset: 0.5 }, { height: 0, opacity: 0, translate: '46px 0' }], 'exit', { duration: 300, fill: 'forwards' })).then(() => row.remove());
   }
   let at = marker.nextElementSibling;
   const fresh = [];

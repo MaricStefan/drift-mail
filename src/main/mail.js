@@ -495,8 +495,12 @@ export class MailAccount extends EventEmitter {
     if (!present) await this.append('sent', copy, ['\\Seen']);
   }
 
-  /** Keeps a second connection idling on INBOX and emits 'mail' and 'changed'. */
-  async watch() {
+  /**
+   * Keeps a second connection idling on INBOX and emits 'mail' and 'changed'.
+   * since is the place reached last time, { validity, uid, fresh }. Unread mail after it, and the mail that was
+   * still new then, is emitted as 'missed'. 'place' tells how far this account has got.
+   */
+  async watch(since = null) {
     let wait = 2000;
     let lastUid = null;
     while (!this.#closed) {
@@ -516,13 +520,25 @@ export class MailAccount extends EventEmitter {
           const fresh = arrived.filter((i) => !this.#returned.delete(i.uid));
           if (fresh.length) this.emit('mail', fresh);
           else this.emit('changed');
+          place();
         };
         const queue = () => { checking = checking.then(check).catch(() => {}); };
         client.on('exists', (e) => { if (e.count > e.prevCount) queue(); });
         client.on('expunge', () => this.emit('changed'));
         client.on('flags', () => this.emit('changed'));
-        if (lastUid === null) lastUid = box.uidNext - 1;
-        else queue(); // Catch up on anything that arrived while offline.
+        const place = () => this.emit('place', { validity: String(box.uidValidity), uid: lastUid });
+        if (lastUid === null) {
+          const last = box.uidNext - 1;
+          // The server renumbers a mailbox by changing its validity, and then old numbers mean nothing.
+          if (since?.validity === String(box.uidValidity)) {
+            const later = since.uid < last ? (await client.search({ uid: `${since.uid + 1}:${last}`, seen: false }, { uid: true })) || [] : [];
+            const missed = [...new Set([...since.fresh, ...later])];
+            if (missed.length) this.emit('missed', missed);
+          }
+          lastUid = last;
+          place();
+          queue(); // Anything that arrived during the search.
+        } else queue(); // Catch up on anything that arrived while offline.
         while (client.usable && !this.#closed) {
           await checking;
           await Promise.race([client.idle(), gone]);

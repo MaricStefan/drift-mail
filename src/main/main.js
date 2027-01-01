@@ -53,6 +53,7 @@ let signing = null; // stops the Google sign-in that is waiting for the browser
 const down = new Map(); // account id -> why it is offline
 const accounts = new Map();
 const news = new News(accounts);
+const places = new Map(); // account id -> how far its inbox was followed, known once it is online
 const files = new Map(); // attachment id -> { filename, path | content, size }
 const outbox = new Map(); // send id -> { timer, run }
 
@@ -85,6 +86,12 @@ function start(account, secret) {
     });
     note.show();
   });
+  box.on('missed', (uids) => news.arrived(account.id, uids));
+  box.on('place', (place) => {
+    if (accounts.get(account.id) !== box) return;
+    places.set(account.id, place);
+    keepNews();
+  });
   box.on('changed', () => {
     emit('changed', account.id);
     news.changed(account.id);
@@ -104,7 +111,7 @@ function start(account, secret) {
     note.on('click', () => showWindow());
     note.show();
   });
-  box.watch();
+  box.watch(store.place(account.id));
 }
 
 async function register(paths) {
@@ -235,6 +242,7 @@ const api = {
     get(id).close();
     down.delete(id);
     accounts.delete(id);
+    places.delete(id);
     news.forget(id);
     store.removeAccount(id);
   },
@@ -466,7 +474,12 @@ function drawBadge() {
   tray?.show(count, trayCount);
   if (MAC) app.dock.setBadge(count ? String(count) : '');
 }
+/** An account that is not online yet keeps what was saved for it last time. */
+function keepNews() {
+  for (const [id, place] of places) store.setPlace(id, { ...place, fresh: news.of(id) });
+}
 news.on('change', () => {
+  keepNews();
   emit('news', news.list);
   drawBadge();
 });

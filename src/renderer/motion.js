@@ -37,7 +37,7 @@ export function animate(el, frames, kind = 'bouncy', options = {}) {
 }
 
 /** Waits for an animation to end, but not forever: the system may pause animations in a window it takes for hidden. */
-export function over(animation) {
+export function ended(animation) {
   return Promise.race([
     animation.finished.catch(() => {}),
     new Promise((done) => { setTimeout(done, Number(animation.effect.getComputedTiming().endTime) + 400); }),
@@ -57,7 +57,7 @@ export function growFrom(el, source, kind = 'bouncy') {
 }
 
 export async function shrink(el, scale = 0.7) {
-  await over(animate(el, [{ scale: 1, opacity: 1 }, { scale, opacity: 0 }], 'exit', { fill: 'forwards' }));
+  await ended(animate(el, [{ scale: 1, opacity: 1 }, { scale, opacity: 0 }], 'exit', { fill: 'forwards' }));
   el.remove();
 }
 

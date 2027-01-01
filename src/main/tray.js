@@ -1,4 +1,4 @@
-// The icon next to the clock, or in the menu bar on a Mac, with a red badge for new or unread emails.
+// The icon next to the clock, or in the menu bar on a Mac, which turns into a red number for new or unread emails.
 import { Menu, Tray, nativeImage } from 'electron';
 import { fileURLToPath } from 'node:url';
 import { COLUMNS, SIZES } from './tray-sprite.js';
@@ -25,6 +25,7 @@ export class TrayIcon {
 
   destroy() { this.#tray.destroy(); }
 
+  /** The number fills the icon to stay readable at 16 pixels. Above 99 it stays at 99; the tooltip has the exact count. */
   #picture(count) {
     const image = nativeImage.createEmpty();
     let y = 0;

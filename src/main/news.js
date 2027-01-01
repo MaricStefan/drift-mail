@@ -1,4 +1,5 @@
-// Remembers which emails are new: they arrived while Drift was running and were not opened or pointed at yet.
+// Remembers which emails are new: they arrived since Drift was set up and were not opened or pointed at yet.
+// Main keeps the list on disk, so it also covers mail that came while Drift was closed.
 import { EventEmitter } from 'node:events';
 
 const SETTLE = 700;
@@ -16,6 +17,7 @@ export class News extends EventEmitter {
   }
 
   get list() { return [...this.#fresh].flatMap(([accountId, uids]) => [...uids].map((uid) => ({ accountId, path: 'INBOX', uid }))); }
+  of(id) { return [...(this.#fresh.get(id) ?? [])]; }
   get unread() { return [...this.#unread.values()].reduce((sum, n) => sum + n, 0); }
 
   set countUnread(on) {

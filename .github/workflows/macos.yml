@@ -33,7 +33,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: node --test test/mail.test.js test/pgp.test.js test/preview.test.js
+      - run: npm test
       # Each part runs even if another failed, and its last lines are shown on the run's page.
       - name: Drive the app
         run: |

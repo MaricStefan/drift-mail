@@ -226,8 +226,19 @@ try {
   await tipIs(`Drift Mail, ${left.length} unread ${left.length === 1 ? 'email' : 'emails'}`);
   await page.evaluate(() => window.mail.setSetting('trayCount', 'off'));
   await tipIs('Drift Mail');
-  assert.deepEqual(problems, []);
+
+  // What was new stays new after a restart, together with what came in between.
+  await page.evaluate(() => window.mail.setSetting('trayCount', 'new'));
+  await server.deliver({ from, to: 'me@example.test', subject: 'Before closing', text: 'Hi', date: new Date() });
+  await tipIs('Drift Mail, 1 new email');
   await Promise.all([app.waitForEvent('close'), app.evaluate(() => { setTimeout(() => globalThis.trayItems.at(-1).click(), 50); })]);
+  await server.deliver({ from, to: 'me@example.test', subject: 'Overnight', text: 'Hi', date: new Date() });
+  ({ app, page } = await launch());
+  for (const text of ['Before closing', 'Overnight']) await page.locator('.row.new').filter({ hasText: text }).waitFor();
+  assert.equal(await page.locator('.row.new').count(), 2);
+  if (MAC) assert.equal(await app.evaluate(({ app: a }) => a.dock.getBadge()), '2');
+  assert.deepEqual(problems, []);
+  await Promise.all([app.waitForEvent('close'), app.evaluate(({ app: a }) => { setTimeout(() => a.quit(), 50); })]);
   app = null;
   console.log('Option checks passed.');
 } catch (err) {

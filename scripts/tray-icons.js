@@ -1,4 +1,4 @@
-// Draws the tray icon with every count on it into one image: a column per count (none, 1 to 9, 9+)
+// Draws the tray icon and every count into one image: a column per count (none, then 1 to 99)
 // and a row per size Windows asks for. Run after changing the app icon: node scripts/tray-icons.js
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -27,21 +27,30 @@ const url = await page.evaluate(async ({ icon: data, sizes, columns }) => {
   for (const s of sizes) {
     for (let n = 0; n < columns; n += 1) {
       const left = n * cell;
-      ctx.drawImage(image, left, top, s, s);
-      if (!n) continue;
-      const text = n === columns - 1 ? '9+' : String(n);
-      const d = Math.round(s * 0.66);
-      const x = left + s - d / 2;
-      const y = top + d / 2;
-      ctx.fillStyle = '#e0241f';
+      if (!n) {
+        ctx.drawImage(image, left, top, s, s);
+        continue;
+      }
+      // The number takes the whole icon: a badge in its corner is too small to read.
+      ctx.fillStyle = '#d3150f';
       ctx.beginPath();
-      ctx.arc(x, y, d / 2, 0, 7);
+      ctx.roundRect(left, top, s, s, s * 0.2);
       ctx.fill();
       ctx.fillStyle = '#fff';
       ctx.textAlign = 'center';
-      ctx.font = `700 ${d * (text.length === 1 ? 0.86 : 0.58)}px "Segoe UI"`;
+      ctx.font = '700 100px "Segoe UI"';
+      const text = String(n);
       const m = ctx.measureText(text);
-      ctx.fillText(text, x, y + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2);
+      const wide = m.actualBoundingBoxLeft + m.actualBoundingBoxRight;
+      const tall = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent;
+      const edge = Math.round(s / 16);
+      const high = (s - 4 * edge) / tall;
+      const across = Math.min(high * 1.15, (s - 2 * edge) / wide);
+      ctx.save();
+      ctx.translate(left + s / 2, top + s / 2);
+      ctx.scale(across, high);
+      ctx.fillText(text, (m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2, (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2);
+      ctx.restore();
     }
     top += s;
   }
